@@ -121,12 +121,14 @@ object LocalPlayer {
     /** The phone can get another address while the queue plays. */
     private suspend fun prepareServer(ctx: Context, host: String) {
         val addr = localAddressFor(host)
+        val radio = withContext(Dispatchers.IO) { InetAddress.getByName(host) }
         if (server == null || address != addr) {
             server?.stop()
             server = null
-            server = MusicServer(ctx).also { withContext(Dispatchers.IO) { it.start(addr) } }
+            server = MusicServer(DebugLog::d) { ctx.contentResolver.openInputStream(it.uri) }.also { withContext(Dispatchers.IO) { it.start(addr) } }
             address = addr
         }
+        server?.client = radio
         server?.allowed = ui.queue.associateBy { it.id }
     }
 

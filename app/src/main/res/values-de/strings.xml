@@ -255,6 +255,9 @@
         <item quantity="other">Suchlauf fertig: %d Sender</item>
     </plurals>
     <string name="browse_release_date">Erschienen am %1$s</string>
+    <string name="form_plain_title">Passwort unverschlüsselt senden?</string>
+    <string name="form_plain_text">Das Passwort konnte nicht verschlüsselt an dieses Radio gesendet werden. Ohne Verschlüsselung könnten andere in deinem WLAN es mitlesen.</string>
+    <string name="form_plain_send">Trotzdem senden</string>
     <string name="error_form_rejected">Das Radio hat die Eingaben nicht angenommen.</string>
     <string name="error_context_unsupported">Das Radio bietet für diesen Eintrag keine Optionen.</string>
     <string name="notice_context_done">Erledigt: %1$s</string>

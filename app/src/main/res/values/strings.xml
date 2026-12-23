@@ -256,6 +256,9 @@
         <item quantity="other">Scan finished: %d stations</item>
     </plurals>
     <string name="browse_release_date">Released %1$s</string>
+    <string name="form_plain_title">Send password unencrypted?</string>
+    <string name="form_plain_text">The password couldn\'t be sent to this radio encrypted. Without encryption, others on your Wi-Fi could read it.</string>
+    <string name="form_plain_send">Send anyway</string>
     <string name="error_form_rejected">The radio didn\'t accept the entries.</string>
     <string name="error_context_unsupported">The radio offers no options for this entry.</string>
     <string name="notice_context_done">Done: %1$s</string>
