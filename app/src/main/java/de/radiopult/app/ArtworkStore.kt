@@ -12,6 +12,7 @@ import android.util.AtomicFile
 import android.util.LruCache
 import de.radiopult.app.fsapi.DebugLog
 import de.radiopult.app.fsapi.RadioRequests
+import de.radiopult.app.fsapi.closeAfterReply
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.job
@@ -78,7 +79,7 @@ object ArtworkStore {
         return RadioRequests.run(key.host) {
             val start = SystemClock.elapsedRealtime()
             try {
-                download(key.url, MAX_BYTES, redirects = allowExternal(app))
+                download(key.url, MAX_BYTES, redirects = allowExternal(app), fromRadio = true)
             } finally {
                 DebugLog.d("radio artwork request: ${SystemClock.elapsedRealtime() - start}ms")
             }
@@ -103,10 +104,12 @@ object ArtworkStore {
             setRequestProperty("User-Agent", "RadioPult/1.8 (https://github.com/CSchoch/RadioPult)")
         }
 
-    internal fun download(url: String, limit: Int, redirects: Boolean = true, image: Boolean = false): ByteArray? {
+    internal fun download(url: String, limit: Int, redirects: Boolean = true, image: Boolean = false, fromRadio: Boolean = false): ByteArray? {
         val connection = connection(url, redirects)
+        if (fromRadio) connection.closeAfterReply()
         return try {
-            if (connection.responseCode !in 200..299 || connection.contentLengthLong > limit) return null
+            val code = connection.responseCode
+            if (code !in 200..299 || connection.contentLengthLong > limit) return null
             // Some directory entries name the audio stream as the logo
             val type = connection.contentType?.lowercase().orEmpty()
             if (image && (type.startsWith("audio/") || type.startsWith("video/") || type.startsWith("text/"))) return null

@@ -92,6 +92,7 @@ object Discovery {
         val conn = URL("http://$host/device").openConnection() as HttpURLConnection
         conn.connectTimeout = 2000
         conn.readTimeout = 3000
+        conn.closeAfterReply()
         val start = System.nanoTime()
         try {
             val xml = conn.inputStream.bufferedReader().use { it.readText() }

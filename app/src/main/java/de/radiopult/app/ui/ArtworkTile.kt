@@ -54,10 +54,13 @@ internal fun PlaybackArt(s: RadioUi, size: Dp, settings: Appearance, onImage: (B
         else -> s.currentSong()
     }
     val current = local?.track?.let { Artwork.Local(it.id) }
-        ?: radioImage(s.host, s.coverUrl, s.station, s.artist, s.text, settings.externalArt)
+        ?: radioImage(s.host, s.coverUrl, s.station, if (s.coverDetail == null) s.artist else "", s.coverDetail ?: s.text, settings.externalArt)
     val logo = remember(s.host, s.modeKey, s.modes, s.power, s.currentPreset, s.presets, s.station) { s.playingLogo() }
     ArtworkTile(
-        local?.track?.title ?: stationLabel(s, s.station), size, current, if (local == null) logo else null, song, s.dabService, onImage,
+        local?.track?.title ?: stationLabel(s, s.station), size, current, if (local == null) logo else null, song, s.dabService,
+        // Keep showing a station's image while it is loaded again
+        shownAs = (current as? Artwork.Live)?.takeIf { s.coverDetail != null }?.copy(text = "") ?: current,
+        onImage = onImage,
     )
 }
 
@@ -70,13 +73,15 @@ internal fun ArtworkTile(
     song: Song? = null,
     /** Only known for the playing station. */
     service: DabService? = null,
+    /** The old picture stays visible until the new one is there, as long as this does not change. */
+    shownAs: Artwork? = image,
     onImage: (Bitmap?) -> Unit = {},
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     val initials = remember(name) { initials(name) }
-    var bitmap by remember(image, fallback) { mutableStateOf<Bitmap?>(null) }
-    val opacity = remember(image, fallback) { Animatable(0f) }
+    var bitmap by remember(shownAs, fallback) { mutableStateOf<Bitmap?>(null) }
+    val opacity = remember(shownAs, fallback) { Animatable(0f) }
     val station = (image as? Artwork.Logo) ?: fallback
     val learned = if (station?.dab == true) BroadcasterLogos.learned else 0
     LaunchedEffect(image, fallback, service, learned) {

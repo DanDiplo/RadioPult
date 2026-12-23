@@ -272,8 +272,8 @@ class FsApiClient(val host: String, private val pin: String, private val source:
     private val base = "http://$host/fsapi"
 
     /** Ältere Radios kennen GET_MULTIPLE nicht; dann einzeln fragen. */
-    internal var multipleSupported = true
-        private set
+    private val batch = BatchSupport()
+    internal val multipleSupported get() = batch.supported
 
     /** Knoten, die dieses Radio gar nicht hat (HTTP 404) – beim Einzelabfragen überspringen. */
     private val missing: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf())
@@ -294,10 +294,11 @@ class FsApiClient(val host: String, private val pin: String, private val source:
                 val responses = request("GET_MULTIPLE", "", query, "")
                 val byNode = responses.mapNotNull { r -> r.node?.let { it to r } }.toMap()
                 if (byNode.isEmpty()) {
+                    if (!batch.failed()) throw IOException("Combined read failed")
                     DebugLog.d("$source GET_MULTIPLE unavailable, switching to individual reads")
-                    multipleSupported = false
                     break
                 }
+                batch.succeeded()
                 chunk.forEach { n -> byNode[n]?.text()?.let { result[n] = it } }
             }
             if (multipleSupported) return result
@@ -345,6 +346,7 @@ class FsApiClient(val host: String, private val pin: String, private val source:
             val conn = url.openConnection() as HttpURLConnection
             conn.connectTimeout = 3000
             conn.readTimeout = 6000
+            conn.closeAfterReply()
             val logged = "$source $op$path$query" + if (SECRET_NODES.containsMatchIn(path)) "&value=…" else extra
             val start = System.nanoTime()
             fun elapsed() = (System.nanoTime() - start) / 1_000_000

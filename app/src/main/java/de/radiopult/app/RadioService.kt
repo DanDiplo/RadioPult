@@ -146,7 +146,8 @@ class RadioService : Service() {
                 if (!needed(this@RadioService)) return@launch shutdown()
                 read()
                 show()
-                delay(pollPauseMs(failedReads, POLL_MS))
+                val pause = pollPauseMs(failedReads, POLL_MS)
+                delay(if (appPolls == target()?.host) maxOf(pause, APP_POLL_MS) else pause)
             }
         }
     }
@@ -190,20 +191,26 @@ class RadioService : Service() {
             val title = v[Nodes.INFO_NAME]?.trim().orEmpty()
             val modeKey = v[Nodes.MODE]?.trim()?.toIntOrNull()
             val mode = t.modes.firstOrNull { it.key == modeKey }
+            val heard = radioSong(mode?.id, title, artist, text, v[Nodes.INFO_ALBUM]?.trim().orEmpty())
+            val url = v[Nodes.INFO_GRAPHIC]?.trim()?.takeIf { it.startsWith("http") }
+            val detail = if (isBroadcast(mode?.id)) {
+                LiveImages.shared.detail(
+                    LiveImages.source(t.host, modeKey, title, url), heard, "$artist\u0000$text", SystemClock.elapsedRealtime(),
+                )
+            } else null
             state = State(
                 dab = mode?.id?.uppercase() in setOf("DAB", "DAB+"),
                 power = power,
                 playing = status == 1 || status == 2 || status == 4,
                 title = title,
                 song = if (lookup && power && status == 2) {
-                    val heard = radioSong(mode?.id, title, artist, text, v[Nodes.INFO_ALBUM]?.trim().orEmpty())
                     if (isBroadcast(mode?.id)) {
                         broadcast = broadcast.heard("${t.host}\u0000$modeKey\u0000$title", text, heard, SystemClock.elapsedRealtime())
                         broadcast.song
                     } else heard
                 } else null,
                 text = listOf(artist, text).filter { it.isNotEmpty() }.distinct().joinToString(" – "),
-                art = radioImage(t.host, v[Nodes.INFO_GRAPHIC]?.trim(), title, artist, text, ArtworkStore.allowExternal(this)),
+                art = radioImage(t.host, url, title, if (detail == null) artist else "", detail ?: text, ArtworkStore.allowExternal(this)),
                 buffering = status == 1 || status == 4,
                 volume = v[Nodes.VOLUME]?.trim()?.toIntOrNull() ?: state.volume,
                 canSkip = caps == null || caps.bits == 0L || caps.skipNext || caps.skipPrevious,
@@ -401,6 +408,9 @@ class RadioService : Service() {
         private const val CHANNEL = "playback"
         private const val NOTIFICATION_ID = 1
         private const val POLL_MS = 3000L
+
+        /** While the app is open it reads the same radio, so the notification may lag a little. */
+        private const val APP_POLL_MS = 15_000L
         private const val PREFS = "radiopult"
         private const val PREF_NOTIFICATION = "notification"
         private const val ACTION_TOGGLE = "de.radiopult.app.TOGGLE"
@@ -411,6 +421,7 @@ class RadioService : Service() {
         // nur auf dem Hauptthread benutzt
         private var instance: RadioService? = null
         private var radio: Target? = null
+        private var appPolls: String? = null
 
         /** Weggewischt: erst beim nächsten Verbinden wieder zeigen. */
         private var dismissed = false
@@ -436,6 +447,13 @@ class RadioService : Service() {
 
         internal fun setModes(host: String, modes: List<Mode>) {
             radio?.takeIf { it.host == host }?.let { radio = it.copy(modes = modes) }
+        }
+
+        /** The open app is polling [host] itself; null when it stops. */
+        internal fun setAppPolling(host: String?) {
+            if (host == appPolls) return
+            appPolls = host
+            if (host == null) instance?.refreshSoon()
         }
 
         internal fun albumPreferenceChanged() {

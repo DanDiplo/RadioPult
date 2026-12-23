@@ -2,6 +2,7 @@ package de.radiopult.app.localmusic
 
 import android.content.Context
 import de.radiopult.app.fsapi.Discovery
+import de.radiopult.app.fsapi.closeAfterReply
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -41,11 +42,13 @@ class Renderer private constructor(private val control: URL) {
             conn.connectTimeout = 3000
             conn.readTimeout = 8000
             conn.requestMethod = "POST"
+            conn.closeAfterReply()
             conn.doOutput = true
             conn.setRequestProperty("Content-Type", "text/xml; charset=\"utf-8\"")
             conn.setRequestProperty("SOAPACTION", "\"$SERVICE#$action\"")
             conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-            if (conn.responseCode !in 200..299) throw IOException("$action: HTTP ${conn.responseCode}")
+            val code = conn.responseCode
+            if (code !in 200..299) throw IOException("$action: HTTP $code")
             conn.inputStream.bufferedReader().use { it.readText() }
         } finally {
             conn.disconnect()
@@ -64,6 +67,7 @@ class Renderer private constructor(private val control: URL) {
                 val description = try {
                     conn.connectTimeout = 3000
                     conn.readTimeout = 5000
+                    conn.closeAfterReply()
                     conn.inputStream.bufferedReader().use { it.readText() }
                 } finally {
                     conn.disconnect()

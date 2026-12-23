@@ -92,6 +92,12 @@ data class TrackDetails(
     val empty get() = listOf(album, description, artistDescription, albumDescription, provider).all { it.isBlank() }
 }
 
+/** Read with every poll, whatever the source is. At most ten, so that they fit into one request. */
+private val COMMON_NODES = listOf(
+    Nodes.POWER, Nodes.MODE, Nodes.VOLUME, Nodes.MUTE, Nodes.INFO_NAME, Nodes.INFO_TEXT, Nodes.INFO_ARTIST,
+    Nodes.PLAY_STATUS, Nodes.INFO_GRAPHIC, Nodes.NAV_CAPS,
+)
+
 data class RadioUi(
     val host: String = "",
     val connected: Boolean = false,
@@ -111,6 +117,8 @@ data class RadioUi(
     val playing: Boolean = false,
     val buffering: Boolean = false,
     val coverUrl: String? = null,
+    /** Only for broadcasters: changes when the image under the same address should be loaded again. */
+    val coverDetail: String? = null,
     val presets: List<Preset> = emptyList(),
     val presetsLoading: Boolean = true,
     /** The radio did not get its menu ready, so an empty list does not mean that there are no favorites. */
@@ -416,6 +424,9 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
     var browsePreview by mutableStateOf<BrowseUi?>(null)
         private set
     private var browserVisible = false
+
+    /** Source whose list is open, so that rotating the phone does not start at the top again. */
+    private var browserMode: Int? = null
     private var browseNumber = 0
     private var contextNumber = 0
 
@@ -546,6 +557,8 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Forget everything about the current radio. Requests still on their way are ignored from now on. */
     private fun clearRadio() {
+        RadioService.setAppPolling(null)
+        browserMode = null
         pollJob?.cancel()
         pollJob = null
         browseJob?.cancel()
@@ -621,6 +634,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
     fun onHidden() {
         visible = false
         DebugLog.d("app hidden")
+        RadioService.setAppPolling(null)
         pollJob?.cancel()
         pollJob = null
     }
@@ -633,6 +647,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun startPolling() {
         if (!visible) return
+        RadioService.setAppPolling(client?.host)
         pollJob?.cancel()
         pollJob = viewModelScope.launch {
             while (isActive) {
@@ -717,10 +732,16 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
         val start = commands.version
         fun stale() = client !== c || !commands.accepts(start)
         try {
-            val power = when (c.get(Nodes.POWER)?.trim()) {
-                "0" -> false
-                "1" -> true
-                else -> throw IOException("Missing power state")
+            // In standby only the power state matters. Otherwise read it with the rest, as each request is a connection.
+            val standby = !ui.power && c.get(Nodes.POWER)?.trim() == "0"
+            val common = if (standby) emptyMap() else c.getAll(COMMON_NODES)
+            val power = when {
+                standby -> false
+                else -> when (common[Nodes.POWER]?.trim()) {
+                    "0" -> false
+                    "1" -> true
+                    else -> throw IOException("Missing power state")
+                }
             }
             if (stale()) return
             if (!power) {
@@ -740,8 +761,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
                 RadioService.setModes(c.host, found.modes)
             }
 
-            val mode = c.get(Nodes.MODE)?.trim()?.toIntOrNull()
-            if (stale()) return
+            val mode = common[Nodes.MODE]?.trim()?.toIntOrNull()
             // A preset rebuild toggles NAV_STATE and would reset the open station directory.
             val loaded = !changingPreset && !browse.loading && mode != null && presetTracker.needsLoad(mode) &&
                 !(browserVisible && presetTracker.needsReset(mode))
@@ -757,19 +777,15 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (stale()) return
             val fm = ui.modes.firstOrNull { it.key == mode }?.id.equals("FM", ignoreCase = true)
-            val nodes = buildList {
-                addAll(
-                    listOf(
-                        Nodes.VOLUME, Nodes.MUTE, Nodes.INFO_NAME, Nodes.INFO_TEXT, Nodes.INFO_ARTIST,
-                        Nodes.PLAY_STATUS, Nodes.INFO_GRAPHIC, Nodes.NAV_CAPS, Nodes.PLAY_CAPS,
-                    ),
-                )
-                // Zufall, Wiederholen und Position nur, wo die Quelle sie haben kann
-                if (!fm) addAll(listOf(Nodes.PLAY_SHUFFLE, Nodes.PLAY_REPEAT, Nodes.PLAY_POSITION, Nodes.INFO_DURATION, Nodes.INFO_ALBUM))
-                if (fm) add(Nodes.FREQUENCY)
-                if (presets.isNotEmpty()) add(Nodes.CURRENT_PRESET)
-            }
-            val v = c.getAll(nodes)
+            val v = common + c.getAll(
+                buildList {
+                    add(Nodes.PLAY_CAPS)
+                    // Zufall, Wiederholen und Position nur, wo die Quelle sie haben kann
+                    if (!fm) addAll(listOf(Nodes.PLAY_SHUFFLE, Nodes.PLAY_REPEAT, Nodes.PLAY_POSITION, Nodes.INFO_DURATION, Nodes.INFO_ALBUM))
+                    if (fm) add(Nodes.FREQUENCY)
+                    if (presets.isNotEmpty()) add(Nodes.CURRENT_PRESET)
+                },
+            )
             val readAt = SystemClock.elapsedRealtime()
             fun int(node: String) = v[node]?.trim()?.toIntOrNull()
             fun long(node: String) = v[node]?.trim()?.toLongOrNull()
@@ -781,6 +797,8 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
             val modeId = ui.modes.firstOrNull { it.key == mode }?.id
             val artist = v[Nodes.INFO_ARTIST]?.trim().orEmpty()
             val text = v[Nodes.INFO_TEXT]?.trim().orEmpty()
+            val song = radioSong(modeId, station, artist, text, v[Nodes.INFO_ALBUM]?.trim().orEmpty())
+            val coverUrl = v[Nodes.INFO_GRAPHIC]?.trim()?.takeIf { it.startsWith("http") }
             val broadcast = when {
                 !isBroadcast(modeId) -> Broadcast()
                 status != 2 -> ui.broadcast
@@ -788,7 +806,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
                     // FM station names may scroll
                     "$mode\u0000${if (fm) int(Nodes.FREQUENCY) else station}",
                     listOf(text, artist).filter { it.isNotEmpty() && !it.equals(station, true) }.distinct().joinToString(" · "),
-                    radioSong(modeId, station, artist, text, v[Nodes.INFO_ALBUM]?.trim().orEmpty()),
+                    song,
                     readAt,
                 )
             }
@@ -818,7 +836,10 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
                 // 1 = Puffern, 2 = Spielt, 4 = Puffern nach Unterbrechung
                 playing = status == 1 || status == 2 || status == 4,
                 buffering = status == 1 || status == 4,
-                coverUrl = v[Nodes.INFO_GRAPHIC]?.trim()?.takeIf { it.startsWith("http") },
+                coverUrl = coverUrl,
+                coverDetail = if (isBroadcast(modeId)) {
+                    LiveImages.shared.detail(LiveImages.source(c.host, mode, station, coverUrl), song, "$artist\u0000$text", readAt)
+                } else null,
                 navigable = navCaps?.let { it and 1L != 0L },
                 presetsEditable = navCaps?.let { it and 4L != 0L },
                 caps = long(Nodes.PLAY_CAPS)?.let { PlayCaps(it) },
@@ -895,7 +916,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
     fun selectMode(mode: Mode) {
         if (changingPreset) return
         ui = ui.copy(
-            modeKey = mode.key, presets = emptyList(), station = "", text = "", artist = "", coverUrl = null, dabService = null,
+            modeKey = mode.key, presets = emptyList(), station = "", text = "", artist = "", coverUrl = null, coverDetail = null, dabService = null,
             broadcast = Broadcast(),
             navigable = null, currentPreset = null, playing = false, buffering = false, positionMs = null,
             durationMs = null, album = "", frequency = null,
@@ -1324,9 +1345,17 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Sender-/Titelliste ----
 
+    /** The list came into view. Keep it after a rotation, otherwise start at the top. */
+    fun showBrowser() {
+        if (browserMode == null || browserMode != ui.modeKey) openBrowser()
+    }
+
     fun setBrowserVisible(visible: Boolean) {
         browserVisible = visible
-        if (!visible) previews.clear()
+        if (!visible) {
+            previews.clear()
+            browserMode = null
+        }
     }
 
     private fun browseTask(block: suspend (FsApiClient) -> Unit) {
@@ -1422,6 +1451,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
     /** Liste der aktuellen Quelle von oben öffnen. */
     fun openBrowser() = browseTask { c ->
         previews.clear()
+        browserMode = ui.modeKey
         browse = BrowseUi(loading = true)
         c.set(Nodes.NAV_STATE, "0") // setzt die Position auf die oberste Ebene zurück
         c.set(Nodes.NAV_STATE, "1")

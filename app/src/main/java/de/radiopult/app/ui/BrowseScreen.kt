@@ -1,5 +1,6 @@
 package de.radiopult.app.ui
 
+import android.app.Activity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -86,6 +87,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
@@ -123,13 +125,19 @@ fun BrowseScreen(vm: RadioViewModel, onBack: () -> Unit) {
     var favoriteFor by remember { mutableStateOf<NavItem?>(null) }
     var confirmOverwrite by remember { mutableStateOf<Pair<NavItem, Preset>?>(null) }
 
+    val activity = LocalContext.current as? Activity
     DisposableEffect(vm) {
         vm.setBrowserVisible(true)
-        onDispose { vm.setBrowserVisible(false) }
+        // A rotation shows the same list again at once
+        onDispose { if (activity?.isChangingConfigurations != true) vm.setBrowserVisible(false) }
     }
     // bei jedem Quellenwechsel von oben neu laden
-    LaunchedEffect(s.modeKey) { vm.openBrowser() }
-    LaunchedEffect(b.path) {
+    LaunchedEffect(s.modeKey) { vm.showBrowser() }
+    val folder = b.path.joinToString("\u0000")
+    var filterFolder by rememberSaveable { mutableStateOf(folder) }
+    LaunchedEffect(folder) {
+        if (folder == filterFolder) return@LaunchedEffect
+        filterFolder = folder
         filter = ""
         filtering = false
     }
