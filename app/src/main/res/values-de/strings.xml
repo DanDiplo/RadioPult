@@ -147,11 +147,13 @@
     <string name="notice_favorite_deleted">Favorit %1$d gelöscht</string>
     <string name="notice_item_stored">„%1$s“ auf Platz %2$d gespeichert</string>
     <string name="notice_item_store_failed">„%1$s“ konnte nicht gespeichert werden.</string>
+    <string name="error_list_after_phone_music">Die Liste wurde beim Beenden der Handy-Musik geschlossen. Lade sie neu und wähle noch einmal.</string>
+    <string name="error_rejected">Das Radio hat das nicht angenommen.</string>
     <string name="error_change_rejected">Das Radio hat die Änderung abgelehnt.</string>
     <string name="error_list_load">Liste konnte nicht geladen werden</string>
     <string name="error_nav_busy">Das Radio erstellt noch die Liste. Versuche es später erneut.</string>
     <string name="error_nav_failed">Das Radio konnte diese Liste nicht öffnen. Vielleicht ist sie leer oder braucht ein Konto beim Onlinedienst.</string>
-    <string name="error_favorite_unconfirmed">Platz %1$d hat sich am Radio nicht geändert. Warte, bis der Sender spielt, und versuche es noch einmal.</string>
+    <string name="error_favorite_unconfirmed">Das Radio zeigt den Sender nicht auf Platz %1$d. Sieh in den Favoriten nach, bevor du ihn noch einmal speicherst.</string>
     <string name="error_nav_unchanged">Das Radio hat den Ordnerwechsel nicht bestätigt. Lade die Liste neu, um wieder auf der obersten Ebene zu beginnen.</string>
     <string name="error_cannot_open">„%1$s“ lässt sich nicht öffnen.</string>
     <string name="notice_playing">Spiele „%1$s“</string>

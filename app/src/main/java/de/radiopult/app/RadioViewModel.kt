@@ -605,7 +605,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
         val dev = current ?: return
         LocalPlayer.play(
             getApplication(), dev.host, savedPin(dev.host), dev.name,
-            ui.modes.firstOrNull { it.isDmr }?.key, queue, index,
+            ui.modes.firstOrNull { it.isDmr }?.key, detourSource(), queue, index,
         )
     }
 
@@ -664,6 +664,9 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
         val steps = c.get(Nodes.VOLUME_STEPS)?.trim()?.toIntOrNull() ?: 33
         val modes = try {
             c.list(Nodes.VALID_MODES)
+                .also { all ->
+                    DebugLog.d("sources: " + all.joinToString { "${it.key}=${it.fields["id"]?.trim()}" + if (it.fields["selectable"]?.trim() == "0") " (hidden)" else "" })
+                }
                 .filter { it.fields["selectable"]?.trim() != "0" }
                 .map { item ->
                     val label = item.fields["label"]?.trim().orEmpty()
@@ -886,12 +889,14 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
         return dabTracker.current
     }
 
-    private fun command(block: suspend (FsApiClient) -> Unit) {
+    /** [block] returns false if the radio did not accept the command. */
+    private fun command(block: suspend (FsApiClient) -> Boolean) {
         val c = client ?: return
         val token = commands.begin()
         viewModelScope.launch {
             val failure = try {
-                block(c)
+                // The next read takes back what is already shown
+                if (!block(c) && commands.isLatest(token)) notice = str(R.string.error_rejected)
                 null
             } catch (e: IOException) {
                 e
@@ -910,18 +915,32 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
     fun togglePower() {
         val on = !ui.power
         ui = ui.copy(power = on)
-        command { it.set(Nodes.POWER, if (on) "1" else "0") }
+        command {
+            if (!on) endPhoneMusic()
+            it.set(Nodes.POWER, if (on) "1" else "0")
+        }
     }
 
     fun selectMode(mode: Mode) {
         if (changingPreset) return
+        if (mode.key == ui.modeKey) {
+            // Already there, unless phone music is in the way. The favorites stay the same.
+            if (localHere() || LocalPlayer.holds(current?.host)) command {
+                freeForStation(it)
+                true
+            }
+            return
+        }
         ui = ui.copy(
             modeKey = mode.key, presets = emptyList(), station = "", text = "", artist = "", coverUrl = null, coverDetail = null, dabService = null,
             broadcast = Broadcast(),
             navigable = null, currentPreset = null, playing = false, buffering = false, positionMs = null,
             durationMs = null, album = "", frequency = null,
         )
-        command { it.set(Nodes.MODE, mode.key.toString()) }
+        command {
+            endPhoneMusic()
+            it.set(Nodes.MODE, mode.key.toString()).also { ok -> if (ok) LocalPlayer.sourceChanged(it.host) }
+        }
     }
 
     fun setVolume(value: Int) {
@@ -947,7 +966,11 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
         if (localActive()) return LocalPlayer.toggle()
         val stop = ui.playing
         ui = ui.copy(playing = !stop, buffering = false)
-        command { c -> c.playOrStop(!stop) }
+        command { c ->
+            // Releasing the radio already starts its last station
+            if (stop || !LocalPlayer.release(c)) c.playOrStop(!stop) // explains a rejection itself
+            true
+        }
     }
 
     fun next() {
@@ -963,7 +986,60 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Läuft gerade Musik vom Handy auf diesem Radio? Dann steuern die Knöpfe die Warteschlange. */
-    private fun localActive() = LocalPlayer.ui.active && LocalPlayer.ui.radioHost == current?.host && ui.mode?.isDmr == true
+    private fun localActive() = LocalPlayer.ui.playsOn(current?.host, ui.modeKey)
+
+    private suspend fun endPhoneMusic() {
+        if (localHere()) LocalPlayer.end()
+    }
+
+    /** End phone music so that the radio can play a station. Returns true if its menu was closed for that. */
+    private suspend fun freeForStation(c: FsApiClient): Boolean {
+        endPhoneMusic()
+        return LocalPlayer.release(c)
+    }
+
+    /** Right after [freeForStation] the radio still starts its last station and refuses another one until then. */
+    private suspend fun setPatiently(c: FsApiClient, node: String, value: String): Boolean {
+        repeat(8) {
+            if (c.set(node, value)) return true
+            delay(1000)
+        }
+        return false
+    }
+
+    /** A source that stays silent by itself, for [LocalPlayer.release]. */
+    private fun detourSource(): Int? {
+        val others = ui.modes.filter { it.key != ui.modeKey }
+        return (listOf("MP", "AUXIN", "OPTICAL").firstNotNullOfOrNull { id -> others.firstOrNull { it.id.equals(id, true) } } ?: others.lastOrNull())?.key
+    }
+
+    /**
+     * Choose [item] from the open list. If phone music has to end for that, the radio's menu starts at the top again.
+     * Go back to the same folder then, and make sure that the entry is still the same one.
+     */
+    private suspend fun selectItem(c: FsApiClient, item: NavItem): Boolean {
+        val trail = browse.folderTrail
+        if (freeForStation(c)) {
+            c.set(Nodes.NAV_STATE, "0")
+            c.set(Nodes.NAV_STATE, "1")
+            awaitNav(c)
+            var found = trail != null
+            for (folder in trail.orEmpty()) {
+                found = found && c.set(Nodes.NAV_NAVIGATE, folder.key.toString())
+                if (found) awaitNav(c)
+            }
+            found = found && c.listFrom(Nodes.NAV_LIST, item.key - 1).items.any { it.key == item.key && it.text("name") == item.name }
+            DebugLog.d("list reopened after phone music, entry found=$found")
+            if (!found) {
+                if (client === c) browse = BrowseUi(error = str(R.string.error_list_after_phone_music))
+                throw FsApiException(R.string.error_list_after_phone_music)
+            }
+            return setPatiently(c, Nodes.NAV_SELECT_ITEM, item.key.toString())
+        }
+        return c.set(Nodes.NAV_SELECT_ITEM, item.key.toString())
+    }
+
+    private fun localHere() = LocalPlayer.ui.active && LocalPlayer.ui.radioHost == current?.host
 
     fun toggleShuffle() {
         val on = ui.shuffle != true
@@ -985,7 +1061,8 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
     fun seekTo(ms: Long) {
         val pos = ms.coerceIn(0, ui.durationMs ?: ms)
         ui = ui.copy(positionMs = pos, positionReadAt = SystemClock.elapsedRealtime())
-        command { it.set(Nodes.PLAY_POSITION, pos.toString()) }
+        val local = localActive()
+        command { c -> c.set(Nodes.PLAY_POSITION, pos.toString()).also { if (it && local) LocalPlayer.seeked(pos) } }
     }
 
     /** UKW-Frequenz in kHz einstellen (auf das Raster des Radios gerundet). */
@@ -1050,8 +1127,11 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
     fun selectPreset(preset: Preset) {
         if (changingPreset || preset.empty || preset !in ui.validPresets()) return
         command {
+            val released = freeForStation(it)
             it.set(Nodes.NAV_STATE, "1")
-            it.set(Nodes.SELECT_PRESET, preset.key.toString())
+            if (released) awaitNav(it)
+            if (released) setPatiently(it, Nodes.SELECT_PRESET, preset.key.toString())
+            else it.set(Nodes.SELECT_PRESET, preset.key.toString())
         }
     }
 
@@ -1146,10 +1226,11 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Aktuellen Sender auf diesem Speicherplatz ablegen. */
     fun storePreset(slot: Preset) {
-        if (!usable(slot)) return
+        // The address of a phone track only works while it plays
+        if (!usable(slot) || localActive()) return
         presetCommand(str(R.string.notice_station_stored, slot.key + 1)) {
             val name = it.get(Nodes.INFO_NAME).orEmpty()
-            it.set(Nodes.ADD_PRESET, slot.key.toString()) && presetStored(it, slot, name)
+            it.set(Nodes.ADD_PRESET, slot.key.toString()) && presetStored(it, slot, name, rebuild = true)
         }
     }
 
@@ -1163,16 +1244,19 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Neuere Radios melden, ob das Speichern geklappt hat (0 = gespeichert, 1 = nicht).
-     * Some report success for a station they did not save, so also look at the slot.
+     * Some report success for a station they did not save, so also look at the slot. Others keep returning the old
+     * list until it is rebuilt. [rebuild] allows that at the end, but it would close an open station list.
      */
-    private suspend fun presetStored(c: FsApiClient, slot: Preset, name: String): Boolean {
+    private suspend fun presetStored(c: FsApiClient, slot: Preset, name: String, rebuild: Boolean = false): Boolean {
         delay(300)
         if (c.get(Nodes.ADD_PRESET_STATUS)?.trim() == "1") return false
         var seen = false
         repeat(4) { attempt ->
             if (attempt > 0) delay(700)
-            c.set(Nodes.NAV_STATE, "1")
             val list = try {
+                if (rebuild && attempt == 3) c.set(Nodes.NAV_STATE, "0")
+                c.set(Nodes.NAV_STATE, "1")
+                if (rebuild && attempt == 3) awaitNav(c, maxMs = 5000)
                 c.list(Nodes.PRESETS, strict = true)
             } catch (ignored: IOException) {
                 return@repeat
@@ -1183,7 +1267,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
         }
         DebugLog.d("favorite key=${slot.key} not confirmed, list readable=$seen")
         // Without a readable list the status is all there is
-        if (seen) throw FsApiException(R.string.error_favorite_unconfirmed, slot.key + 1)
+        if (seen) throw PresetUnconfirmedException(slot.key + 1)
         return true
     }
 
@@ -1292,7 +1376,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
             busy = R.string.preset_tuning,
         ) {
             val before = it.get(Nodes.INFO_NAME)?.trim().orEmpty()
-            it.set(Nodes.NAV_SELECT_ITEM, item.key.toString()) &&
+            selectItem(it, item) &&
                 awaitStation(it, item.name, before) &&
                 it.get(Nodes.MODE)?.trim()?.toIntOrNull() == mode &&
                 it.set(Nodes.ADD_PRESET, slot.key.toString()) &&
@@ -1326,16 +1410,19 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
         markPresetBusy(true)
         commands.invalidate()
         presetJob = viewModelScope.launch {
+            var outdated = rebuild
             try {
                 val ok = block(c)
                 delay(400) // das Radio braucht einen Moment, bis die Liste neu ist
                 if (client === c) notice = if (ok) done else failed
             } catch (e: IOException) {
+                // Have the radio rebuild its list, once no station list is open, to show what it really saved
+                if (e is PresetUnconfirmedException) outdated = true
                 if (client === c) notice = describe(e, R.string.error_command_failed)
             } finally {
                 if (client === c) {
                     markPresetBusy(false)
-                    presetTracker.invalidate(rebuild)
+                    presetTracker.invalidate(outdated)
                     commands.invalidate()
                     requestRefresh()
                 }
@@ -1475,8 +1562,9 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
             item.message -> Unit
 
             item.playable -> if (!changingPreset) command { c ->
-                val ok = c.set(Nodes.NAV_SELECT_ITEM, item.key.toString())
+                val ok = selectItem(c, item)
                 if (client === c) notice = str(if (ok) R.string.notice_playing else R.string.error_cannot_open, item.name)
+                true // already explained
             }
 
             // Typ, den die App nicht kennt: erst wie einen Ordner öffnen, sonst abspielen

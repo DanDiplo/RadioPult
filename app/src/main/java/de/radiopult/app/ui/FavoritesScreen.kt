@@ -49,6 +49,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -62,6 +63,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.radiopult.app.Preset
 import de.radiopult.app.R
+import de.radiopult.app.localmusic.LocalPlayer
 import de.radiopult.app.RadioViewModel
 
 /** Favoriten der aktuellen Quelle bearbeiten: aktuellen Sender speichern, löschen, Reihenfolge ändern. */
@@ -71,11 +73,12 @@ fun FavoritesScreen(vm: RadioViewModel, onBack: () -> Unit) {
     val modeLabel = s.mode?.label.orEmpty()
     var confirmStore by remember { mutableStateOf<Preset?>(null) }
     var confirmDelete by remember { mutableStateOf<Preset?>(null) }
-    var choosing by remember(s.host, s.modeKey) { mutableStateOf<Preset?>(null) }
+    // Both survive a rotation, so that a picked image or typed text does not end up with another favorite
+    var choosing by rememberSaveable(s.host, s.modeKey, stateSaver = PresetSaver) { mutableStateOf<Preset?>(null) }
     var updated by remember { mutableStateOf<Artwork.Logo?>(null) }
     var revision by remember { mutableStateOf(0) }
     val keys = remember(s.presets) { s.presets.groupingBy { it.key }.eachCount() }
-    var editing by remember { mutableStateOf<Preset?>(null) }
+    var editing by rememberSaveable(stateSaver = PresetSaver) { mutableStateOf<Preset?>(null) }
     var showAppearance by rememberSaveable { mutableStateOf(false) }
     if (showAppearance) AppearanceDialog(vm.appearance) { showAppearance = false }
     // Name und Adresse ändern nur, wo das Radio es erlaubt (bzw. nichts dazu meldet)
@@ -121,7 +124,7 @@ fun FavoritesScreen(vm: RadioViewModel, onBack: () -> Unit) {
                     automaticLogos = vm.appearance.automaticLogos to vm.appearance.broadcasterLogos,
                     onLogo = if (logo != null && valid) ({ choosing = slot }) else null,
                     onPlay = if (valid && !slot.empty) ({ vm.selectPreset(slot) }) else null,
-                    canStore = valid && s.station.isNotEmpty(),
+                    canStore = valid && s.station.isNotEmpty() && !LocalPlayer.ui.playsOn(s.host, s.modeKey),
                     canMoveUp = valid && index > 0 && keys[s.presets[index - 1].key] == 1,
                     canMoveDown = valid && index < s.presets.lastIndex && keys[s.presets[index + 1].key] == 1,
                     onStore = { if (slot.empty) vm.storePreset(slot) else confirmStore = slot },
@@ -330,11 +333,16 @@ private fun PresetSlot(
     }
 }
 
+private val PresetSaver = listSaver<Preset?, Any>(
+    save = { p -> if (p == null) emptyList() else listOf(p.key, p.name, p.type, p.url) },
+    restore = { if (it.size == 4) Preset(it[0] as Int, it[1] as String, it[2] as String, it[3] as String) else null },
+)
+
 /** Name (und bei Internetradio die Stream-Adresse) eines Favoriten ändern. */
 @Composable
 private fun EditPresetDialog(slot: Preset, showUrl: Boolean, onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
-    var name by rememberSaveable { mutableStateOf(slot.name) }
-    var url by rememberSaveable { mutableStateOf(slot.url) }
+    var name by rememberSaveable(slot) { mutableStateOf(slot.name) }
+    var url by rememberSaveable(slot) { mutableStateOf(slot.url) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.preset_edit_title, slot.key + 1)) },

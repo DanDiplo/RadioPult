@@ -1,6 +1,7 @@
 package de.radiopult.app.localmusic
 
 import android.content.Context
+import de.radiopult.app.fsapi.DebugLog
 import de.radiopult.app.fsapi.Discovery
 import de.radiopult.app.fsapi.closeAfterReply
 import kotlinx.coroutines.Dispatchers
@@ -72,7 +73,12 @@ class Renderer private constructor(private val control: URL) {
                 } finally {
                     conn.disconnect()
                 }
-                controlUrl(location, description)?.let { Renderer(it) }
+                controlUrl(location, description)?.let { return@withContext Renderer(it) }
+                // Only if the radio really answers there
+                val usual = usualControlUrl(location, description)?.let { Renderer(it) }
+                val state = runCatching { usual?.state() }.getOrNull()
+                DebugLog.d("renderer without service list, state at the usual address: $state")
+                usual.takeIf { state != null }
             }
         }
 
@@ -85,6 +91,14 @@ class Renderer private constructor(private val control: URL) {
             val base = Regex("<URLBase>(.*?)</URLBase>").find(description)?.groupValues?.get(1)?.trim()?.ifEmpty { null } ?: location
             return runCatching { URL(URL(base), path) }.getOrNull()
         }
+
+        /**
+         * Some radios (Majority Quadriga) announce AVTransport, but leave all services out of their description.
+         * This is where Frontier Silicon radios have it.
+         */
+        internal fun usualControlUrl(location: String, description: String): URL? =
+            if (description.contains("<serviceList>")) null
+            else runCatching { URL(URL(location), "/AVTransport/control") }.getOrNull()
 
         private fun xml(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 

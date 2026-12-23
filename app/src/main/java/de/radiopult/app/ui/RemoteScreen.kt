@@ -330,9 +330,9 @@ private fun StandbyPane(modifier: Modifier, error: String?, onPowerOn: () -> Uni
 @Composable
 private fun PlayerCard(vm: RadioViewModel) {
     val s = vm.ui
-    val modeLabel = s.mode?.label.orEmpty()
     val colors = MaterialTheme.colorScheme
-    val local = LocalPlayer.ui.takeIf { it.active && it.radioHost == s.host && s.mode?.isDmr == true }?.track
+    val local = LocalPlayer.ui.takeIf { it.playsOn(s.host, s.modeKey) }?.track
+    val modeLabel = if (local != null) stringResource(R.string.local_music) else s.mode?.label.orEmpty()
     val title = local?.title ?: stationLabel(s, s.station)
     val status = when {
         s.reconnecting -> stringResource(R.string.reconnecting)
@@ -409,7 +409,8 @@ private fun PlayerCard(vm: RadioViewModel) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // UKW: vor/zurück sucht den nächsten Sender
-                if (s.canSkip) {
+                val canSkip = local != null || s.canSkip
+                if (canSkip) {
                     FilledTonalIconButton(onClick = vm::previous, enabled = !vm.changingPreset && !s.reconnecting, modifier = Modifier.size(56.dp)) {
                         Icon(
                             if (s.isFm) Icons.Filled.FastRewind else Icons.Filled.SkipPrevious,
@@ -430,7 +431,7 @@ private fun PlayerCard(vm: RadioViewModel) {
                         modifier = Modifier.size(36.dp),
                     )
                 }
-                if (s.canSkip) {
+                if (canSkip) {
                     FilledTonalIconButton(onClick = vm::next, enabled = !vm.changingPreset && !s.reconnecting, modifier = Modifier.size(56.dp)) {
                         Icon(
                             if (s.isFm) Icons.Filled.FastForward else Icons.Filled.SkipNext,

@@ -106,7 +106,7 @@ fun DevicesScreen(vm: RadioViewModel, onSetup: () -> Unit) {
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = onSetup,
-                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                icon = { Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.new_radio)) },
                 text = { Text(stringResource(R.string.new_radio)) },
             )
         },

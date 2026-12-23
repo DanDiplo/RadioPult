@@ -1,5 +1,7 @@
 package de.radiopult.app
 
+import de.radiopult.app.fsapi.FsApiException
+
 /**
  * Decides when a station chosen from the list can be saved. The radio saves what is playing, but
  * shows the new name while it is still buffering. A save at that point is accepted and then lost.
@@ -24,6 +26,9 @@ internal class StationStart(private val name: String, private val before: String
         const val SETTLE_MS = 1500L
     }
 }
+
+/** The radio accepted a save, but its list does not show it. It may still have worked. */
+internal class PresetUnconfirmedException(slot: Int) : FsApiException(R.string.error_favorite_unconfirmed, slot)
 
 /** Whether [now], read after saving, shows that the station [name] replaced the content of the slot [before]. */
 internal fun savedTo(before: Preset, now: Preset, name: String): Boolean =

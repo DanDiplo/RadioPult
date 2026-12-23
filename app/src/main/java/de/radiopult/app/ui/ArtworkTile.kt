@@ -47,7 +47,7 @@ import kotlinx.coroutines.delay
 
 @Composable
 internal fun PlaybackArt(s: RadioUi, size: Dp, settings: Appearance, onImage: (Bitmap?) -> Unit = {}) {
-    val local = LocalPlayer.ui.takeIf { it.active && it.radioHost == s.host && s.mode?.isDmr == true }
+    val local = LocalPlayer.ui.takeIf { it.playsOn(s.host, s.modeKey) }
     val song = when {
         !settings.albumArt -> null
         local != null -> local.currentSong()

@@ -7,11 +7,13 @@
     <!-- Ersteinrichtung: mit dem Setup-WLAN des Radios verbinden -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <!-- Medien-Benachrichtigung (nur wenn eingeschaltet) und Musik vom Handy im Hintergrund -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Musik vom Handy auf dem Radio abspielen -->
+    <!-- Musik vom Handy auf dem Radio abspielen, auch bei ausgeschaltetem Bildschirm -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
