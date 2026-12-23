@@ -119,4 +119,59 @@ class PresetTrackerTest {
         assertTrue(t.needsLoad(1))
         assertFalse(t.needsReset(1))
     }
+
+    @Test
+    fun aBusyRadioIsNotRestartedAndDoesNotCountAsFailed() {
+        val t = PresetTracker(maxAttempts = 2, maxBusy = 10)
+        assertTrue(t.needsReset(1))
+        repeat(5) {
+            t.onBusy(1)
+            assertTrue(t.isWaiting(1))
+            assertFalse(t.needsReset(1))
+            assertTrue(t.needsLoad(1))
+        }
+        assertEquals(web, t.onLoaded(1, web))
+        assertFalse(t.isWaiting(1))
+        assertTrue(t.needsLoad(1))
+        t.onLoaded(1, web)
+        assertFalse(t.needsLoad(1))
+        assertFalse(t.unread)
+    }
+
+    @Test
+    fun aRadioThatStaysBusyIsUnreadRatherThanWithoutFavorites() {
+        val t = PresetTracker(maxBusy = 3)
+        repeat(3) { t.onBusy(1) }
+        assertFalse(t.needsLoad(1))
+        assertTrue(t.unread)
+        t.invalidate()
+        assertTrue(t.needsLoad(1))
+        assertFalse(t.unread)
+        // Favorites that are already known stay valid
+        t.onLoaded(1, web)
+        repeat(3) { t.onBusy(1) }
+        assertFalse(t.unread)
+    }
+
+    @Test
+    fun anotherSourceAnEditOrARealFailureRestartsTheMenu() {
+        val t = PresetTracker()
+        t.onLoaded(4, dab)
+        t.onBusy(1)
+        assertFalse(t.isWaiting(4))
+        assertTrue(t.needsReset(4))
+        // the list of the previous source is still recognised after waiting
+        assertNull(t.onLoaded(1, dab))
+        t.onBusy(1)
+        t.invalidate()
+        assertTrue(t.isWaiting(1))
+        t.invalidate(rebuild = true)
+        assertTrue(t.needsReset(1))
+        t.onBusy(1)
+        t.onLoaded(1, null)
+        assertTrue(t.needsReset(1))
+        t.onBusy(1)
+        t.reset()
+        assertTrue(t.needsReset(1))
+    }
 }

@@ -2,6 +2,8 @@ package de.radiopult.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,7 +16,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.runtime.key
+import de.radiopult.app.Artwork
+import de.radiopult.app.logoFor
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -63,7 +70,13 @@ fun FavoritesScreen(vm: RadioViewModel, onBack: () -> Unit) {
     val modeLabel = s.mode?.label.orEmpty()
     var confirmStore by remember { mutableStateOf<Preset?>(null) }
     var confirmDelete by remember { mutableStateOf<Preset?>(null) }
+    var choosing by remember(s.host, s.modeKey) { mutableStateOf<Preset?>(null) }
+    var updated by remember { mutableStateOf<Artwork.Logo?>(null) }
+    var revision by remember { mutableStateOf(0) }
+    val keys = remember(s.presets) { s.presets.groupingBy { it.key }.eachCount() }
     var editing by remember { mutableStateOf<Preset?>(null) }
+    var showAppearance by rememberSaveable { mutableStateOf(false) }
+    if (showAppearance) AppearanceDialog(vm.appearance) { showAppearance = false }
     // Name und Adresse ändern nur, wo das Radio es erlaubt (bzw. nichts dazu meldet)
     val editable = s.presetsEditable != false
     // Löschen und Verschieben nur, wenn das Radio die Befehle kennt (bzw. noch nichts dazu bekannt ist)
@@ -77,7 +90,14 @@ fun FavoritesScreen(vm: RadioViewModel, onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             item {
-                NowPlayingHint(s.station)
+                NowPlayingHint(stationLabel(s, s.station))
+                if (s.mode?.id?.uppercase() in setOf("DAB", "DAB+", "IR")) {
+                    TextButton(onClick = { showAppearance = true }) { Text(stringResource(R.string.automatic_logos)) }
+                }
+                if (vm.changingPreset) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    HintText(stringResource(vm.presetBusyText))
+                }
                 Spacer(Modifier.height(16.dp))
             }
             if (s.presets.isEmpty()) {
@@ -88,23 +108,39 @@ fun FavoritesScreen(vm: RadioViewModel, onBack: () -> Unit) {
                     Spacer(Modifier.height(8.dp))
                 }
             }
-            items(s.presets, key = { it.key }) { slot ->
-                val index = s.presets.indexOf(slot)
+            itemsIndexed(s.presets, key = { i, p -> "${p.key}-$i" }) { index, slot ->
+                val valid = slot.key >= 0 && keys[slot.key] == 1 && !vm.changingPreset && !s.reconnecting
+                val logo = remember(s.host, s.modeKey, s.presets, slot) { s.logoFor(slot) }
                 PresetSlot(
                     slot = slot,
+                    name = stationLabel(s, slot.name),
                     shape = groupShape(index, s.presets.lastIndex),
-                    canStore = s.station.isNotEmpty(),
-                    canMoveUp = index > 0,
-                    canMoveDown = index < s.presets.lastIndex,
+                    logo = logo,
+                    revision = if (logo == updated) revision else 0,
+                    automaticLogos = vm.appearance.automaticLogos to vm.appearance.broadcasterLogos,
+                    onLogo = if (logo != null && valid) ({ choosing = slot }) else null,
+                    onPlay = if (valid && !slot.empty) ({ vm.selectPreset(slot) }) else null,
+                    canStore = valid && s.station.isNotEmpty(),
+                    canMoveUp = valid && index > 0 && keys[s.presets[index - 1].key] == 1,
+                    canMoveDown = valid && index < s.presets.lastIndex && keys[s.presets[index + 1].key] == 1,
                     onStore = { if (slot.empty) vm.storePreset(slot) else confirmStore = slot },
-                    onDelete = if (deletable) ({ confirmDelete = slot }) else null,
+                    onDelete = if (valid && deletable) ({ confirmDelete = slot }) else null,
                     onMove = if (movable) ({ delta -> vm.movePreset(slot, delta) }) else null,
-                    onEdit = if (!slot.empty && editable) ({ editing = slot }) else null,
+                    onEdit = if (valid && !slot.empty && editable) ({ editing = slot }) else null,
                 )
             }
         }
     }
 
+    choosing?.let { slot ->
+        s.logoFor(slot)?.let { logo ->
+            LogoDialog(slot.name, logo, onDismiss = { choosing = null }) {
+                updated = logo
+                revision++
+                choosing = null
+            }
+        }
+    }
     confirmStore?.let { slot ->
         AlertDialog(
             onDismissRequest = { confirmStore = null },
@@ -172,6 +208,12 @@ private fun NowPlayingHint(station: String) {
 @Composable
 private fun PresetSlot(
     slot: Preset,
+    name: String,
+    logo: Artwork.Logo?,
+    revision: Int,
+    automaticLogos: Pair<Boolean, Boolean>,
+    onLogo: (() -> Unit)?,
+    onPlay: (() -> Unit)?,
     shape: Shape,
     canStore: Boolean,
     canMoveUp: Boolean,
@@ -183,80 +225,102 @@ private fun PresetSlot(
 ) {
     var menu by remember { mutableStateOf(false) }
     val cs = MaterialTheme.colorScheme
-    Surface(
-        shape = shape,
-        color = cs.surfaceContainer,
-        modifier = Modifier.fillMaxWidth().clip(shape),
-    ) {
-        Row(
-            Modifier.heightIn(min = 64.dp).padding(start = 16.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val compact = maxWidth < 350.dp || LocalDensity.current.fontScale > 1.1f
+        Surface(
+            shape = shape,
+            color = cs.surfaceContainer,
+            modifier = Modifier.fillMaxWidth().clip(shape).then(if (onPlay != null) Modifier.clickable(onClick = onPlay) else Modifier),
         ) {
-            Text(
-                "${slot.key + 1}",
-                style = MaterialTheme.typography.titleMedium,
-                color = cs.primary,
-                modifier = Modifier.width(28.dp),
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                if (slot.empty) stringResource(R.string.slot_empty) else slot.name,
-                style = MaterialTheme.typography.bodyLarge,
-                color = if (slot.empty) cs.onSurfaceVariant else cs.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            if (slot.empty) {
-                if (canStore) {
-                    FilledTonalButton(onClick = onStore, modifier = Modifier.padding(end = 8.dp)) {
-                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.save))
-                    }
-                }
-            } else {
-                if (onMove != null) {
-                    IconButton(onClick = { onMove(-1) }, enabled = canMoveUp) {
-                        Icon(Icons.Filled.KeyboardArrowUp, contentDescription = stringResource(R.string.move_up))
-                    }
-                    IconButton(onClick = { onMove(1) }, enabled = canMoveDown) {
-                        Icon(Icons.Filled.KeyboardArrowDown, contentDescription = stringResource(R.string.move_down))
-                    }
-                }
-                Box {
-                    IconButton(onClick = { menu = true }) {
-                        Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more))
-                    }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.store_current_here)) },
-                            leadingIcon = { Icon(Icons.Filled.Save, contentDescription = null) },
-                            enabled = canStore,
-                            onClick = {
-                                menu = false
-                                onStore()
-                            },
-                        )
-                        onEdit?.let { edit ->
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.preset_edit)) },
-                                leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
-                                onClick = {
-                                    menu = false
-                                    edit()
-                                },
-                            )
+            Row(
+                Modifier.heightIn(min = 64.dp).padding(start = 16.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "${slot.key + 1}",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = cs.primary,
+                    modifier = Modifier.width(28.dp),
+                )
+                if (!slot.empty) key(revision, automaticLogos) { ArtworkTile(name, 34.dp, logo) }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    if (slot.empty) stringResource(R.string.slot_empty) else name,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (slot.empty) cs.onSurfaceVariant else cs.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (slot.empty) {
+                    if (canStore) {
+                        FilledTonalButton(onClick = onStore, modifier = Modifier.padding(end = 8.dp)) {
+                            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.save))
                         }
-                        onDelete?.let { delete ->
+                    }
+                } else {
+                    if (onMove != null && !compact) {
+                        IconButton(onClick = { onMove(-1) }, enabled = canMoveUp) {
+                            Icon(Icons.Filled.KeyboardArrowUp, contentDescription = stringResource(R.string.move_up))
+                        }
+                        IconButton(onClick = { onMove(1) }, enabled = canMoveDown) {
+                            Icon(Icons.Filled.KeyboardArrowDown, contentDescription = stringResource(R.string.move_down))
+                        }
+                    }
+                    Box {
+                        IconButton(onClick = { menu = true }) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more))
+                        }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             DropdownMenuItem(
-                                text = { Text(stringResource(R.string.delete)) },
-                                leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
+                                text = { Text(stringResource(R.string.store_current_here)) },
+                                leadingIcon = { Icon(Icons.Filled.Save, contentDescription = null) },
+                                enabled = canStore,
                                 onClick = {
                                     menu = false
-                                    delete()
+                                    onStore()
                                 },
                             )
+                            if (compact && onMove != null) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.move_up)) },
+                                    enabled = canMoveUp,
+                                    onClick = { menu = false; onMove(-1) },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.move_down)) },
+                                    enabled = canMoveDown,
+                                    onClick = { menu = false; onMove(1) },
+                                )
+                            }
+                            onLogo?.let { choose ->
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.logo_title)) },
+                                    onClick = { menu = false; choose() },
+                                )
+                            }
+                            onEdit?.let { edit ->
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.preset_edit)) },
+                                    leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                                    onClick = {
+                                        menu = false
+                                        edit()
+                                    },
+                                )
+                            }
+                            onDelete?.let { delete ->
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.delete)) },
+                                    leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
+                                    onClick = {
+                                        menu = false
+                                        delete()
+                                    },
+                                )
+                            }
                         }
                     }
                 }

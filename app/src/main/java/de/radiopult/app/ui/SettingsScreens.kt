@@ -88,10 +88,15 @@ fun SettingsScreen(
     onMultiroom: () -> Unit,
     onBluetooth: () -> Unit,
 ) {
-    LaunchedEffect(Unit) { vm.loadSettings() }
+    // Keep Share diagnostic log available without sending more requests to an unresponsive radio.
+    LaunchedEffect(vm.ui.reconnecting) { if (!vm.ui.reconnecting) vm.loadSettings() }
     val s = vm.settings
+    var appearance by rememberSaveable { mutableStateOf(false) }
+    if (appearance) AppearanceDialog(vm.appearance) { appearance = false }
     var renaming by rememberSaveable { mutableStateOf(false) }
     var confirmReset by rememberSaveable { mutableStateOf(false) }
+    var clearLog by rememberSaveable { mutableStateOf(false) }
+    if (clearLog) ClearLogDialog { clearLog = false }
 
     SubScreen(vm, stringResource(R.string.settings), onBack) { pad ->
         Column(
@@ -131,6 +136,7 @@ fun SettingsScreen(
                 }
             }
 
+            SettingRow(stringResource(R.string.appearance), onClick = { appearance = true }, trailing = { Chevron() })
             if (s.languages.isNotEmpty()) {
                 SettingRow(
                     stringResource(R.string.language),
@@ -159,6 +165,7 @@ fun SettingsScreen(
                 subtitle = stringResource(R.string.share_debug_log_hint),
                 onClick = { shareDebugLog(context, s) },
             )
+            SettingRow(stringResource(R.string.clear_debug_log), onClick = { clearLog = true })
             if (s.loaded) {
                 SettingRow(stringResource(R.string.locate), subtitle = stringResource(R.string.locate_hint), onClick = vm::locate) {
                     Icon(Icons.Outlined.NotificationsActive, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
@@ -212,12 +219,28 @@ fun SettingsScreen(
     }
 }
 
+@Composable
+internal fun ClearLogDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.clear_debug_log)) },
+        text = { Text(stringResource(R.string.clear_debug_log_text)) },
+        confirmButton = {
+            TextButton(onClick = {
+                DebugLog.clear()
+                onDismiss()
+            }) { Text(stringResource(R.string.clear)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
 /** Protokoll der letzten Anfragen an das Radio teilen (z. B. per Mail oder Messenger) – für Fehlerberichte. */
-private fun shareDebugLog(context: Context, s: SettingsUi) {
+internal fun shareDebugLog(context: Context, s: SettingsUi? = null) {
     val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
     val text = buildString {
         appendLine("RadioPult $version, Android ${Build.VERSION.RELEASE} (${Build.MODEL})")
-        appendLine("Radio: ${s.model.orEmpty()} ${s.version.orEmpty()}".trimEnd())
+        if (s != null) appendLine("Radio: ${s.model.orEmpty()} ${s.version.orEmpty()}".trimEnd())
         appendLine()
         append(DebugLog.text())
     }
@@ -529,7 +552,7 @@ fun ClockScreen(vm: RadioViewModel, onBack: () -> Unit) {
             title = { Text(stringResource(R.string.time_zone)) },
             text = {
                 LazyColumn {
-                    items(s.timeZones, key = { it.key }) { zone ->
+                    items(s.timeZones) { zone ->
                         val selected = if (s.timeZone.isNullOrEmpty()) zone.offset == s.utcOffset else zone.region == s.timeZone
                         Row(
                             Modifier

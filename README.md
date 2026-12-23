@@ -29,6 +29,7 @@ Did RadioPult work (or not work) with your radio? Please [open an issue](https:/
 - Finds radios on the network automatically (or enter the IP address)
 - Power on / standby, source (internet radio, DAB, FM, Bluetooth, AUX …), volume and mute; the phone's volume buttons control the radio
 - Play / stop, next / previous, shuffle, repeat and a seek bar where the source supports them; station name, track info, more details and station logo
+- Radio stations use one line of text in turn for songs and other messages: the player keeps the current song (for up to three minutes) and the latest message visible side by side, **ⓘ** lists the recent texts in full
 - FM: frequency display, tuning slider and steps, station search up / down
 - Presets (favorites): recall, see which one is playing, save the current station or any station from the list, rename, change the stream address, delete, reorder. Some radios can't delete or move favorites over the network (for example the DAB 9000CDi with older firmware): there the app hides those buttons and explains how to overwrite a slot instead
 - Station list for internet radio and DAB (with search, DAB scan with live count), CD track list, USB / music browsing, context menus and sign-in forms of the radio's services
@@ -39,8 +40,28 @@ Did RadioPult work (or not work) with your radio? Please [open an issue](https:/
 - Equalizer presets, custom bass / treble and loudness
 - Settings: device and network info, rename radio, language, sleep timer, date and time (time zone, daylight saving time, phone time), internet radio quality, delay for external speakers, find radio (plays a tone), factory reset, share a diagnostic log for bug reports
 - Remembers the last radio and its PIN and reconnects on start
-- App in English and German (follows the phone language), light and dark theme
-- No account, no ads, no tracking: the app controls the radio directly in your local network (only station logos are loaded from the address the radio reports)
+- App in English and German (follows the phone language), with selectable colors and light or dark mode
+- No account, no ads, no tracking. The app controls the radio directly over the local network.
+
+### Appearance and artwork in the 1.8.0 development build
+
+Tap the palette on the device list or open **Settings › Appearance**. Android 12 and later use system colors by default. Older phones start with Ocean. You can also choose Classic orange. Light and dark mode follow the phone unless you override them. The player takes a light tint from the current cover or logo.
+
+The player uses images hosted by the radio and artwork embedded in music on your phone. **External artwork** is off by default. Turn it on to fetch images from other websites specified by the radio, including for notifications. Those sites can see your IP address.
+
+**Settings › Appearance › Automatic album artwork** is off by default. If enabled, RadioPult sends the playing artist and title to [MusicBrainz](https://musicbrainz.org/) for matching, including while playback controls are active in the background. For music on your phone, it searches only the playing track and only if it has no readable embedded cover. The album name stays on your phone. MusicBrainz is often busy, so a cover may appear late or not at all. [Cover Art Archive](https://coverartarchive.org/) and [Internet Archive](https://archive.org/) receive image requests using release identifiers. These services can see your IP address and infer what you listen to. Artwork belongs to its respective rights holders.
+
+The app reads separate fields or a broadcast line such as “Artist – Title”. It checks any known album locally. Otherwise it checks up to 25 recordings and prefers the artist’s own releases. A matching single takes priority over an unrelated album. Various Artists releases are excluded. The cover may differ from the release on air. If a cover is missing it can try one other matching release group. Searches are spaced at least a second apart. If a service is busy or unavailable, lookups pause and the usual artwork or initials remain. After a short pause (up to 30 seconds), the app can retry once if the same track is still playing. Covers and missed searches are cached in memory only. Turning the option off clears this cache.
+
+For official DAB+ logos, turn on **Settings › Appearance › Logos from DAB broadcasters**. The app loads the public [RadioDNS](https://radiodns.org/) station lists of large broadcasters in your phone's country (UK: BBC, Global, Bauer, News Broadcasting; Germany: ARD, Deutschlandradio). It matches station names against them on your phone, for the station list, favorites and player. If the radio reports the broadcast ID of the playing station, the app also uses it to find the exact logo, including from other broadcasters. This lookup goes through your phone's DNS service and needs Android 10. Broadcasters can see your IP address. To see whether your radio reports the ID, play a DAB station and tap **ⓘ** in the player.
+
+For other missing DAB+ and Internet radio logos, turn on **Settings › Appearance › Automatic station logos**. It searches [Radio Browser](https://www.radio-browser.info/) for the names of your favorites and the stations you view in the DAB list, and loads matching images from other sites. DAB searches also send the country your phone is in, to rule out stations of the same name elsewhere. Matches are cached for a week. Both options are separate and off by default. A broadcaster's logo takes priority.
+
+Logo searches try up to three spellings of the station name. For example, the app can find “Capital Dance” from “CapitalDance” and check “BBC R5L” against “BBC Radio 5 Live”. DAB names are limited to 16 characters, so some drop vowels. If nothing matches, the app also searches without the last word and compares the results.
+
+With broadcaster logos on, the app also shows full DAB names such as “BBC Radio 1 Anthems” from the same lists. Otherwise it only separates joined words (“Capital Dance”). The names saved on the radio stay unchanged. It keeps service numbers and regional names distinct. If an abbreviation could mean several stations or a name matches multiple countries, the app leaves the initials in place. Your saved station names stay unchanged.
+
+To choose a logo yourself, open **Favorites › Edit › ⋮ › Station logo**. Pick a local image (up to 5 MB), or choose **Find a logo online** and press **Search** to send the search term to Radio Browser and load previews. Tap a result to keep a copy on this phone. Manual logos take priority over automatic matches. Removing a manual logo restores automatic matching if enabled.
 
 Not included (compared to UNDOK): alarms, firmware updates, Spotify Connect and other streaming apps. RadioPult is Android only (Android 8.0 or newer); there is no iPhone version.
 
@@ -50,24 +71,31 @@ Not included (compared to UNDOK): alarms, firmware updates, Spotify Connect and 
 - The **PIN** is `1234` on most radios. You can find it on the radio under *Settings › Network › NetRemote PIN Setup*.
 - **New radio:** tap *New radio* in the device list. The radio must be in setup mode (new or after a factory reset, or on the radio *Network › Network wizard*). From Android 10 the app connects to the radio's setup Wi-Fi itself; on older phones connect to "Setup …" once in the Wi-Fi settings.
 - If the radio is not found automatically, look up its IP address on the radio (*Network › View settings*) or in your router and enter it manually.
+- If the radio stops answering, the app shows “Reconnecting…” and locks the controls until it is back. If connecting takes too long, tap **Cancel** in the device list.
+- Long lists load in groups of up to 200 entries. **Load more** stays above the list while you scroll. The filter searches only loaded entries. Where supported, the counter shows how many entries the radio reports for this folder. Numbers in category names can differ from that count.
+- When you revisit an Internet radio folder, the first group of entries can appear immediately. Wait for the progress bar to disappear before selecting a station. The app checks the live list because station numbers can change. It keeps up to eight folder previews in memory for two minutes. Leaving the browser or reloading clears them.
 
 ## Reporting a problem
 
 If something doesn't work with your radio, please [open an issue](https://github.com/CSchoch/RadioPult/issues) with the radio's model name and attach a diagnostic log:
 
-1. Connect to the radio and do what goes wrong (for example delete a favorite or open a list).
-2. Without closing the app, open *Settings › Share diagnostic log*.
+1. Reproduce the issue, for example by trying to connect or opening a folder.
+2. Within a day, tap *Share diagnostic log* on the device list, in the PIN dialog after an error, or in *Settings*. This works even if the radio is unreachable or you had to force-stop the app.
 3. Choose where to send it, for example e-mail, a messenger or Save to Drive, and attach the text to the issue.
 
 The log shows what the app asked the radio and what the radio answered, so the problem can be found without a USB cable or developer tools. It holds:
 
 - the RadioPult version, the Android version and the phone model, and the radio's model and firmware version
-- the last 600 requests to the radio, each with the time, the command and the radio's answer (OK, error or no answer); also the favorites list each time the app reads it from the radio
-- names the app sends or reads, such as station, favorite and list entry names, or a new name for the radio
+- up to 600 recent log entries, including request times, commands, response times, errors and the number of items returned per page. Requests from the media service are marked `media`.
+- a condensed copy of the last 24 hours: commands, slow answers, errors and the requests just before an error, plus a summary of routine requests once a minute
+- folder depth when available and whether the radio returned the same list again. If the folder change cannot be confirmed after a second read, use **Reload** to return to the top.
+- names the app sends or reads, such as favorites and a new name for the radio
 
-It does **not** contain the PIN, Wi-Fi passwords or the data of sign-in forms. The log is only kept in memory while the app is running: it is not saved, not sent anywhere by itself, and starts empty the next time the app starts. Nothing leaves the phone until you share it.
+It does **not** contain the PIN, the Wi-Fi name and password you enter during setup, or the data of sign-in forms. The full entries are only kept in memory. The condensed copy is saved on the phone (up to about 150 KB) so that it survives a force stop. It is left out of backups, and entries older than 24 hours are removed when the app starts. To remove everything at once, tap *Clear diagnostic log*. Nothing leaves the phone until you share it.
 
 Developers can see the same lines live with `adb logcat -s RadioPult`.
+
+If all remote apps lose contact, share the log the same day. On Windows, run [Test-RadioConnection.ps1](tools/Test-RadioConnection.ps1) with `-Address` followed by the radio's IPv4 address before restarting the radio and again afterwards. It checks ping, discovery and the radio's web server once, without a PIN.
 
 ## Building the app
 
@@ -85,7 +113,7 @@ Developers can see the same lines live with `adb logcat -s RadioPult`.
 - Code: `app/src/main/java/de/radiopult/app/`
   - `fsapi/FsApiClient.kt`: interface to the radio
   - `fsapi/Discovery.kt`: finding radios
-  - `fsapi/DebugLog.kt`: the latest requests to the radio for the diagnostic log (without PIN, passwords or form data)
+  - `fsapi/DebugLog.kt`: the diagnostic log (without PIN, passwords or form data); `fsapi/LogHistory.kt` condenses and saves it
   - `fsapi/RadioSetup.kt`: first-time setup (Wi-Fi scan, password encryption)
   - `setup/`: setup Wi-Fi and the setup flow
   - `RadioViewModel.kt`: state and commands
@@ -162,6 +190,7 @@ Eigene Android-Fernbedienung für WLAN-Radios mit Frontier-Silicon-Modul (die Ge
 - Lautstärke und Stummschaltung, auch mit den Lautstärketasten des Handys
 - Abspielen/Stopp, Vor/Zurück, Zufall, Wiederholen und Spulen, wo die Quelle das kann
 - Anzeige von Sender, Titel/Info-Text, mehr Infos zum Titel und Senderlogo
+- Radiosender zeigen Titel und andere Meldungen abwechselnd in einer Textzeile: Der Player behält den laufenden Titel (bis zu drei Minuten) und die letzte Meldung gleichzeitig im Blick, **ⓘ** listet die letzten Texte vollständig auf
 - UKW: Frequenz anzeigen, per Schieber oder schrittweise einstellen, Sendersuche auf/ab
 - Favoriten (Presets) der aktuellen Quelle anzeigen und abrufen, der laufende ist markiert
 - Favoriten bearbeiten: aktuellen Sender oder direkt einen Sender aus der Senderliste (☆) auf einem Platz speichern, umbenennen, Stream-Adresse ändern, löschen, Reihenfolge ändern. Manche Radios können Favoriten nicht übers Netzwerk löschen oder verschieben (z. B. das DAB 9000CDi mit älterer Firmware): Dort blendet die App diese Knöpfe aus und erklärt, wie man einen Platz stattdessen überschreibt
@@ -173,7 +202,27 @@ Eigene Android-Fernbedienung für WLAN-Radios mit Frontier-Silicon-Modul (die Ge
 - Einstellungen: Geräte- und Netzwerkinfos (Modell, Firmware, IP, DHCP, Gateway, DNS, MAC, WLAN und Signalstärke), Radio umbenennen, Sprache, Sleep-Timer, Datum & Uhrzeit (12/24 Stunden, Zeitquelle, Zeitzone, Sommerzeit, Uhrzeit vom Handy), Qualität Internetradio, Verzögerung externer Lautsprecher, Radio finden (Suchton), Werkseinstellungen, Diagnoseprotokoll für Fehlerberichte teilen
 - Equalizer: Klang-Preset wählen (Normal, Jazz, Rock …), im eigenen Preset („My EQ“) Bass/Höhen und Loudness einstellen
 - Merkt sich das zuletzt genutzte Radio und die PIN: beim Start verbindet die App sich direkt mit dem letzten Radio, bekannte Radios verbinden per Antippen ohne PIN-Abfrage (PIN ändern: Radio lange gedrückt halten)
-- App auf Deutsch und Englisch (richtet sich nach der Sprache des Handys), helles und dunkles Design
+- App auf Deutsch und Englisch (richtet sich nach der Sprache des Handys), mit wählbaren Farben und hellem oder dunklem Design
+
+### Darstellung und Bilder in der Entwicklungsversion 1.8.0
+
+Tippe in der Geräteliste auf die Palette oder öffne **Einstellungen › Darstellung**. Ab Android 12 sind die Systemfarben voreingestellt, auf älteren Geräten „Ozean“. Auch das klassische Orange bleibt verfügbar. Das helle oder dunkle Design folgt auf Wunsch dem System. Der Player nimmt einen leichten Farbton des aktuellen Covers oder Logos an.
+
+Die App zeigt Bilder direkt vom Radio und eingebettete Cover der Musik auf dem Handy. **Externe Bilder** sind standardmäßig ausgeschaltet. Wenn du sie einschaltest, lädt die App auch Bilder von den Websites, die das Radio angibt, auch für die Benachrichtigung. Diese Websites sehen deine IP-Adresse.
+
+**Einstellungen › Darstellung › Automatische Albumcover** ist standardmäßig ausgeschaltet. Wenn du die Option aktivierst, sendet RadioPult Künstler und Titel des laufenden Songs an [MusicBrainz](https://musicbrainz.org/), auch bei aktiver Wiedergabesteuerung im Hintergrund. Bei Musik vom Handy sucht die App nur für den laufenden Titel und nur dann, wenn sie kein eingebettetes Cover lesen kann. Der Albumname bleibt auf deinem Handy. MusicBrainz ist oft ausgelastet, deshalb erscheint ein Cover manchmal verspätet oder gar nicht. [Cover Art Archive](https://coverartarchive.org/) und [Internet Archive](https://archive.org/) erhalten Bildanfragen anhand der Kennung der Veröffentlichung. Die Dienste können deine IP-Adresse sehen und auf deine Hörgewohnheiten schließen. Die Bildrechte liegen bei den jeweiligen Rechteinhabern.
+
+Die App erkennt getrennte Felder und Sendertexte wie „Künstler – Titel“. Einen bekannten Albumnamen prüft sie lokal. Sonst prüft sie bis zu 25 Aufnahmen und bevorzugt Veröffentlichungen der beteiligten Künstler. Eine passende Single hat Vorrang vor einem Album anderer Künstler. Veröffentlichungen von „Various Artists“ schließt die App aus. Das Cover kann von der gespielten Veröffentlichung abweichen. Fehlt das Cover, kann sie eine weitere passende Veröffentlichung prüfen. Zwischen Suchanfragen liegt mindestens eine Sekunde. Ist ein Dienst überlastet oder nicht erreichbar, pausiert die Suche und das gewohnte Bild oder die Initialen bleiben sichtbar. Nach einer kurzen Pause (bis zu 30 Sekunden) kann die App die Suche einmal wiederholen, wenn derselbe Titel noch läuft. Treffer und erfolglose Suchen bleiben nur im Arbeitsspeicher. Beim Ausschalten der Option wird dieser Cache geleert.
+
+Offizielle DAB+-Logos bekommst du mit **Einstellungen › Darstellung › Logos der DAB-Sender**. Die App lädt die öffentlichen [RadioDNS](https://radiodns.org/)-Senderlisten großer Anbieter im Land deines Handys (Deutschland: ARD, Deutschlandradio; Großbritannien: BBC, Global, Bauer, News Broadcasting). Die Sendernamen vergleicht sie auf dem Handy, für Senderliste, Favoriten und Player. Meldet das Radio die Kennung des laufenden Senders, findet die App damit das genaue Logo, auch bei anderen Anbietern. Diese Abfrage läuft über den DNS-Dienst deines Handys und braucht Android 10. Anbieter sehen deine IP-Adresse. Ob dein Radio die Kennung meldet, siehst du bei laufendem DAB-Sender über **ⓘ** im Player.
+
+Weitere fehlende Logos für DAB+ und Internetradio lädst du mit **Einstellungen › Darstellung › Automatische Senderlogos**. Die App sucht bei [Radio Browser](https://www.radio-browser.info/) nach den Namen deiner Favoriten und der Sender, die du in der DAB-Liste ansiehst, und lädt passende Bilder von anderen Websites. Bei DAB sendet sie auch das Land, in dem sich dein Handy befindet, um gleichnamige Sender anderswo auszuschließen. Treffer bleiben eine Woche im Cache. Beide Optionen sind getrennt und standardmäßig ausgeschaltet. Das Logo des Anbieters hat Vorrang.
+
+Die Logosuche probiert bis zu drei Schreibweisen des Sendernamens aus. So findet sie etwa „Capital Dance“ über „CapitalDance“ und kann „BBC R5L“ mit „BBC Radio 5 Live“ abgleichen. DAB-Namen haben höchstens 16 Zeichen, deshalb fehlen manchmal Vokale. Ohne Treffer sucht die App auch ohne das letzte Wort und vergleicht die Ergebnisse.
+
+Sind die Logos der DAB-Sender eingeschaltet, zeigt die App aus denselben Listen auch volle DAB-Namen wie „BBC Radio 1 Anthems“. Sonst trennt sie nur zusammengeschriebene Wörter („Capital Dance“). Die im Radio gespeicherten Namen bleiben unverändert. Sendernummern und Regionen bleiben bei der Suche erhalten. Wenn mehrere Sender zu einem Kürzel passen oder ein Name in mehreren Ländern vorkommt, bleiben die Initialen sichtbar. Gespeicherte Sendernamen ändern sich nicht.
+
+Unter **Favoriten › Bearbeiten › ⋮ › Senderlogo** kannst du ein Bild vom Handy auswählen (bis 5 MB) oder **Logo online suchen** wählen. Mit **Suchen** wird der Suchtext an Radio Browser geschickt und die Vorschau von Bildanbietern geladen. Tippe auf ein Ergebnis, um es auf diesem Handy zu speichern. Manuell gewählte Logos haben Vorrang. Wenn du ein Logo entfernst, greift wieder die automatische Suche, sofern sie eingeschaltet ist.
 
 Nicht enthalten (im Vergleich zu UNDOK): Wecker, Firmware-Updates, Spotify Connect und andere Streaming-Apps.
 
@@ -183,19 +232,23 @@ Funktioniert etwas nicht mit deinem Radio? Bitte [ein Issue anlegen](https://git
 
 Funktioniert etwas mit deinem Radio nicht, hilft ein Diagnoseprotokoll beim Issue sehr:
 
-1. Mit dem Radio verbinden und das tun, was schiefgeht (z. B. einen Favoriten löschen oder eine Liste öffnen).
-2. Ohne die App zu schließen *Einstellungen › Diagnoseprotokoll teilen* öffnen.
+1. Den Fehler nachstellen, z. B. beim Verbindungsversuch oder beim Öffnen eines Ordners.
+2. Innerhalb eines Tages auf *Diagnoseprotokoll teilen* tippen. Das geht in der Geräteliste, nach einem Fehler im PIN-Dialog oder in den *Einstellungen*, auch wenn das Radio nicht erreichbar ist oder du die App zwangsweise beenden musstest.
 3. Auswählen, wohin es gehen soll, z. B. Mail, Messenger oder in Drive speichern, und den Text an das Issue anhängen.
 
 Das Protokoll zeigt, was die App das Radio gefragt und was das Radio geantwortet hat. So lässt sich der Fehler finden, ohne USB-Kabel oder Entwicklerwerkzeuge. Es enthält:
 
 - die Version von RadioPult, die Android-Version und das Handymodell, dazu Modell und Firmware-Version des Radios
-- die letzten 600 Anfragen an das Radio, jeweils mit Uhrzeit, Befehl und Antwort des Radios (OK, Fehler oder keine Antwort); außerdem die Favoritenliste, jedes Mal wenn die App sie vom Radio liest
-- Namen, die die App sendet oder liest, z. B. Sender-, Favoriten- und Listennamen oder einen neuen Namen für das Radio
+- bis zu 600 aktuelle Protokolleinträge mit Uhrzeit, Befehl, Antwortzeit, Fehlern und Anzahl der Einträge pro Listenseite. Anfragen des Mediendienstes sind mit `media` gekennzeichnet.
+- eine gekürzte Kopie der letzten 24 Stunden: Befehle, langsame Antworten, Fehler und die Anfragen kurz vor einem Fehler, dazu jede Minute eine Zusammenfassung der regelmäßigen Anfragen
+- die Ordnertiefe, sofern verfügbar, und ob das Radio dieselbe Liste erneut geliefert hat. Wenn sich der Ordnerwechsel auch beim zweiten Lesen nicht bestätigen lässt, gelangst du mit **Neu laden** zurück zur obersten Ebene.
+- Namen, die die App sendet oder liest, z. B. Favoritennamen oder einen neuen Namen für das Radio
 
-Es enthält **nicht** die PIN, WLAN-Passwörter oder die Daten von Anmeldeformularen. Das Protokoll liegt nur im Speicher, solange die App läuft: Es wird nicht gespeichert, nicht von selbst verschickt und ist beim nächsten Start der App wieder leer. Es verlässt das Handy erst, wenn du es teilst.
+Es enthält **nicht** die PIN, den bei der Einrichtung eingegebenen WLAN-Namen samt Passwort oder die Daten von Anmeldeformularen. Die vollständigen Einträge liegen nur im Speicher. Die gekürzte Kopie wird auf dem Handy gespeichert (bis etwa 150 KB), damit sie ein erzwungenes Beenden übersteht. Sie ist von Backups ausgenommen, und Einträge, die älter als 24 Stunden sind, werden beim Start der App entfernt. Mit *Diagnoseprotokoll löschen* entfernst du alles sofort. Das Protokoll verlässt das Handy erst, wenn du es teilst.
 
 Entwickler sehen dieselben Zeilen live mit `adb logcat -s RadioPult`.
+
+Wenn alle Fernbedienungs-Apps die Verbindung verlieren, teile das Protokoll noch am selben Tag. Unter Windows kannst du [Test-RadioConnection.ps1](tools/Test-RadioConnection.ps1) mit `-Address` und der IPv4-Adresse des Radios vor und nach dem Neustart des Radios ausführen. Das Skript prüft einmalig und ohne PIN, ob das Radio auf Ping, Gerätesuche und Webanfragen antwortet.
 
 ### So baust du die App
 
@@ -212,6 +265,9 @@ Entwickler sehen dieselben Zeilen live mit `adb logcat -s RadioPult`.
 - Die **PIN** ist bei den meisten Geräten `1234`. Am Radio steht sie meist unter *Einstellungen › Netzwerk › NetRemote PIN-Einstellungen*.
 - **Neues Radio:** In der Geräteliste auf „Neues Radio“ tippen. Das Radio muss im Setup-Modus sein (neu bzw. nach dem Zurücksetzen, oder am Radio *Netzwerk › Netzwerkassistent*). Ab Android 10 verbindet sich die App selbst mit dem Setup-WLAN, sonst einmal in den WLAN-Einstellungen mit „Setup …“ verbinden.
 - Wird das Radio nicht automatisch gefunden: IP-Adresse am Radio nachsehen (*Netzwerk › Einstellungen anzeigen*) oder im Router und manuell eingeben.
+- Antwortet das Radio nicht mehr, zeigt die App „Verbindung wird wiederhergestellt…“ und sperrt die Bedienung, bis es wieder da ist. Dauert das Verbinden zu lange, tippe in der Geräteliste auf **Abbrechen**.
+- Lange Listen lädt die App in Teilen von bis zu 200 Einträgen. **Mehr laden** bleibt beim Scrollen oberhalb der Liste sichtbar. Der Filter durchsucht nur geladene Einträge. Wenn das Radio die Anzahl der Einträge im aktuellen Ordner meldet, zeigt die App sie an. Zahlen im Kategorienamen können davon abweichen.
+- Wenn du einen Internetradio-Ordner erneut öffnest, kann die App die ersten Einträge sofort anzeigen. Warte mit der Senderauswahl, bis der Ladebalken verschwindet. Die App prüft die aktuelle Liste, weil sich Sendernummern ändern können. Sie behält bis zu acht Ordnervorschauen für zwei Minuten im Arbeitsspeicher. Beim Verlassen oder Neuladen der Senderliste werden sie gelöscht.
 
 ### Technik
 
@@ -220,7 +276,7 @@ Entwickler sehen dieselben Zeilen live mit `adb logcat -s RadioPult`.
 - Code: `app/src/main/java/de/radiopult/app/`
   - `fsapi/FsApiClient.kt` – Schnittstelle zum Radio
   - `fsapi/Discovery.kt` – Gerätesuche
-  - `fsapi/DebugLog.kt` – die letzten Anfragen ans Radio für das Diagnoseprotokoll (ohne PIN, Passwörter und Formulardaten)
+  - `fsapi/DebugLog.kt` – das Diagnoseprotokoll (ohne PIN, Passwörter und Formulardaten); `fsapi/LogHistory.kt` kürzt und speichert es
   - `fsapi/RadioSetup.kt` – Ersteinrichtung (WLAN-Suche, Passwort-Verschlüsselung)
   - `setup/` – Setup-WLAN und Ablauf der Einrichtung
   - `RadioViewModel.kt` – Zustand und Befehle

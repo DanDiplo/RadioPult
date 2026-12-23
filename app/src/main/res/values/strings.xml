@@ -18,6 +18,7 @@
     <string name="browse_track_list">Track list</string>
     <string name="browse_default">Browse</string>
     <string name="browse_filter">Filter list</string>
+    <string name="browse_search_filter">Search filter</string>
     <string name="browse_scan">Station scan</string>
     <string name="reload">Reload</string>
     <string name="filter_placeholder">Filter …</string>
@@ -62,6 +63,8 @@
     <string name="unmute">Unmute</string>
     <string name="mute">Mute</string>
     <string name="source">Source</string>
+    <string name="favorites_loading">Loading favorites …</string>
+    <string name="favorites_unread">The radio took too long to send its favorites. Reconnect to try again.</string>
     <string name="no_favorites_stored">No favorites are stored on the radio for this source.</string>
     <string name="rename">Rename</string>
     <string name="language">Language</string>
@@ -131,7 +134,7 @@
     <string name="error_wrong_pin">Wrong PIN</string>
     <string name="error_http">The radio answered with HTTP %1$d</string>
     <string name="error_wrong_pin_connect">The PIN is wrong. You can find it on the radio under Network › NetRemote PIN.</string>
-    <string name="error_unreachable">Radio at %1$s can\'t be reached. Is it switched on and on the same Wi-Fi?</string>
+    <string name="error_unreachable">Radio at %1$s didn\'t respond. Check that it\'s on the same Wi-Fi. A wrong PIN is reported separately.</string>
     <string name="error_connection_lost">Connection to the radio lost – still trying …</string>
     <string name="error_command_failed">Command failed</string>
     <string name="error_play_rejected">The radio rejected play</string>
@@ -147,6 +150,8 @@
     <string name="notice_item_store_failed">“%1$s” could not be saved.</string>
     <string name="error_change_rejected">The radio rejected the change.</string>
     <string name="error_list_load">The list could not be loaded</string>
+    <string name="error_nav_busy">The radio is still preparing the list. Try again later.</string>
+    <string name="error_nav_unchanged">The radio didn\'t confirm the folder change. Reload to start at the top of the list.</string>
     <string name="error_cannot_open">“%1$s” can\'t be opened.</string>
     <string name="notice_playing">Playing “%1$s”</string>
     <string name="error_search_unsupported">Search is not supported.</string>
@@ -203,7 +208,9 @@
     <string name="media_notification">Controls in notification</string>
     <string name="media_notification_hint">Play, skip and volume from the notification and lock screen, also while the app is closed.</string>
     <string name="share_debug_log">Share diagnostic log</string>
-    <string name="share_debug_log_hint">The latest requests to the radio, for bug reports. Without PIN or passwords.</string>
+    <string name="share_debug_log_hint">The last 24 hours, for bug reports. Without PIN or passwords. Stays on this phone until you share it.</string>
+    <string name="clear_debug_log">Clear diagnostic log</string>
+    <string name="clear_debug_log_text">This removes the log saved on this phone. It can\'t be restored.</string>
     <!-- Wiedergabe -->
     <string name="shuffle_on">Shuffle on</string>
     <string name="shuffle_off">Shuffle off</string>
@@ -359,4 +366,15 @@
     <string name="dns_primary">DNS server</string>
     <string name="dns_secondary">Second DNS server (optional)</string>
     <string name="error_ip_invalid">“%1$s” is not a valid address.</string>
+    <string name="reconnecting">Reconnecting…</string>
+    <string name="connect_failed">Couldn\'t connect. Tap to try again.</string>
+    <string name="connect_failed_pin">PIN not accepted. Tap to enter it.</string>
+    <string name="filter_loaded">Filter loaded entries …</string>
+    <string name="list_partial">Loaded %1$d</string>
+    <string name="list_loaded_total">Loaded %1$d of %2$d</string>
+    <string name="list_stuck_total">Loaded %1$d of %2$d. The radio returned no further entries.</string>
+    <string name="list_stuck">The radio did not return the whole list. Shown: %1$d</string>
+    <string name="list_more">Load more</string>
+    <string name="error_favorites_changed">The favorites have changed. Check the list and try again.</string>
+    <string name="preset_tuning">Tuning and saving…</string>
 </resources>

@@ -1,6 +1,11 @@
 package de.radiopult.app.ui
 
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.ui.platform.LocalContext
+import de.radiopult.app.Palette
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -75,10 +80,34 @@ private val DarkColors = darkColorScheme(
     surfaceContainerHighest = Color(0xFF3D332E),
 )
 
+private val OceanLight = lightColorScheme(
+    primary = Color(0xFF006680), onPrimary = Color.White,
+    primaryContainer = Color(0xFFC0E9FF), onPrimaryContainer = Color(0xFF003749),
+    secondary = Color(0xFF406574), secondaryContainer = Color(0xFFD7ECF4), onSecondaryContainer = Color(0xFF183742),
+    background = Color(0xFFF5FAFC), surface = Color(0xFFF5FAFC), surfaceVariant = Color(0xFFDFE9EF),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF0F6F9),
+    surfaceContainer = Color(0xFFE9F1F6), surfaceContainerHigh = Color(0xFFE0EBF1),
+    surfaceContainerHighest = Color(0xFFD4E5ED), outlineVariant = Color(0xFFBDCFD7),
+)
+
+private val OceanDark = darkColorScheme(
+    primary = Color(0xFF83D2F5), onPrimary = Color(0xFF003547),
+    primaryContainer = Color(0xFF004D63), onPrimaryContainer = Color(0xFFC0E9FF),
+    secondary = Color(0xFFADCDDB), secondaryContainer = Color(0xFF284857), onSecondaryContainer = Color(0xFFD7ECF4),
+    background = Color(0xFF0E151A), surface = Color(0xFF0E151A), surfaceVariant = Color(0xFF31424C),
+    surfaceContainerLowest = Color(0xFF0A1116), surfaceContainerLow = Color(0xFF141D24),
+    surfaceContainer = Color(0xFF1A262E), surfaceContainerHigh = Color(0xFF23323C),
+    surfaceContainerHighest = Color(0xFF30434E), outlineVariant = Color(0xFF415661),
+)
+
 @Composable
-fun RadioPultTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = if (isSystemInDarkTheme()) DarkColors else LightColors,
-        content = content,
-    )
+fun RadioPultTheme(palette: Palette, dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+    val colors = when {
+        palette == Palette.SYSTEM && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+            if (dark) dynamicDarkColorScheme(LocalContext.current) else dynamicLightColorScheme(LocalContext.current)
+        }
+        palette == Palette.CLASSIC -> if (dark) DarkColors else LightColors
+        else -> if (dark) OceanDark else OceanLight
+    }
+    MaterialTheme(colorScheme = colors, content = content)
 }

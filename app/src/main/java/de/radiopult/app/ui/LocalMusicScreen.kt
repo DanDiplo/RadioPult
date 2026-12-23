@@ -62,8 +62,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import de.radiopult.app.Artwork
 import de.radiopult.app.R
 import de.radiopult.app.RadioViewModel
+import de.radiopult.app.currentSong
 import de.radiopult.app.fsapi.Values
 import de.radiopult.app.localmusic.LocalPlayer
 import de.radiopult.app.localmusic.LocalPlayerUi
@@ -95,7 +97,7 @@ fun LocalMusicScreen(vm: RadioViewModel, onBack: () -> Unit) {
         vm,
         group ?: stringResource(R.string.local_music),
         onBack = goBack,
-        bottomBar = { if (player.active || player.error != null) LocalMiniPlayer(player) },
+        bottomBar = { if (player.active || player.error != null) LocalMiniPlayer(player, vm.appearance.albumArt) },
     ) { pad ->
         Column(Modifier.fillMaxSize().padding(pad)) {
             when {
@@ -241,7 +243,7 @@ private fun LibraryRow(
 
 /** Was vom Handy läuft, mit vor/zurück und Beenden. */
 @Composable
-private fun LocalMiniPlayer(p: LocalPlayerUi) {
+private fun LocalMiniPlayer(p: LocalPlayerUi, albumArt: Boolean) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Row(
             Modifier
@@ -250,8 +252,12 @@ private fun LocalMiniPlayer(p: LocalPlayerUi) {
                 .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val t = p.track
+            if (t != null) {
+                ArtworkTile(t.title, 40.dp, Artwork.Local(t.id), song = if (albumArt) p.currentSong() else null)
+                Spacer(Modifier.width(8.dp))
+            }
             Column(Modifier.weight(1f)) {
-                val t = p.track
                 Text(
                     p.error ?: t?.title.orEmpty(),
                     style = MaterialTheme.typography.titleSmall,

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="appearance">Darstellung</string>
+    <string name="colors">Farben</string>
+    <string name="system_colors">Systemfarben</string>
+    <string name="ocean">Ozean</string>
+    <string name="classic">Klassisches Orange</string>
+    <string name="brightness">Design</string>
+    <string name="follow_system">Wie System</string>
+    <string name="theme_light">Hell</string>
+    <string name="theme_dark">Dunkel</string>
+    <string name="buffering">Wird geladen…</string>
+    <string name="stopped">Gestoppt</string>
+    <string name="volume_down">Leiser</string>
+    <string name="volume_up">Lauter</string>
+    <string name="filter_empty">Keine Treffer. Versuche einen anderen Filter.</string>
+    <string name="return_remote">Zurück zur Fernbedienung</string>
+    <string name="preset_busy">Favoriten werden aktualisiert…</string>
+    <string name="logo_title">Senderlogo</string>
+    <string name="logo_choose">Bild auswählen</string>
+    <string name="logo_search">Logo online suchen</string>
+    <string name="logo_remove">Logo entfernen</string>
+    <string name="logo_notice">Die Suche probiert bei Radio Browser bis zu drei Schreibweisen des folgenden Namens aus. Vorschaubilder kommen von anderen Websites. Nur das gewählte Bild wird auf diesem Handy gespeichert.</string>
+    <string name="logo_failed">Bild konnte nicht geladen werden. Versuche ein kleineres Bild (bis 5 MB).</string>
+    <string name="logo_empty">Keine Logos gefunden. Versuche einen anderen Sendernamen.</string>
+    <string name="logo_unavailable">Logosuche nicht verfügbar. Versuche es später erneut.</string>
+    <string name="logo_query">Öffentlicher Sendername</string>
+    <string name="logo_local">Verwende ein Bild von diesem Handy oder suche ein Logo. Radio und Favoriten bleiben unverändert.</string>
+    <string name="broadcaster_logos">Logos der DAB-Sender</string>
+    <string name="broadcaster_logos_hint">Offizielle Logos für DAB-Sender direkt von Anbietern in deinem Land laden, derzeit in Deutschland und Großbritannien. Der laufende Sender wird zusätzlich an seiner Kennung über deinen DNS-Dienst erkannt (RadioDNS), sofern dein Radio sie meldet. Dafür ist Android 10 nötig. Anbieter sehen deine IP-Adresse.</string>
+    <string name="recent_messages">Letzte Texte des Senders</string>
+    <string name="dab_station_id">DAB-Senderkennung</string>
+    <string name="dab_station_id_none">Wird von diesem Radio nicht gemeldet</string>
+    <string name="automatic_logos">Automatische Senderlogos</string>
+    <string name="automatic_logos_hint">Fehlende Logos für die DAB-Senderliste sowie für DAB- und Internetradio-Favoriten nach Namen suchen. Dabei werden Sendernamen, bei DAB auch dein Land, an Radio Browser gesendet und Bilder von anderen Websites geladen. Manuell gewählte Logos haben Vorrang.</string>
+    <string name="album_art">Automatische Albumcover</string>
+    <string name="album_art_hint">Künstler und Titel an MusicBrainz senden, auch bei aktiver Wiedergabesteuerung im Hintergrund und für Musik vom Handy ohne eingebettetes Cover. Cover Art Archive und Internet Archive erhalten Bildanfragen per Kennung. Die Dienste sehen deine IP-Adresse. Der Albumname bleibt auf dem Handy. Cover werden nur im Arbeitsspeicher zwischengespeichert. Beim Ausschalten wird der Cache geleert.</string>
+    <string name="album_art_credit"><![CDATA[Metadaten von <a href="https://musicbrainz.org/">MusicBrainz</a>. Bilder über das <a href="https://coverartarchive.org/">Cover Art Archive</a>. Die Bildrechte liegen bei den jeweiligen Rechteinhabern.]]></string>
+    <string name="external_art">Externe Bilder</string>
+    <string name="external_art_hint">Bilder von Webadressen des Radios erlauben. Bildanbieter sehen deine IP-Adresse. Gespeicherte Logos und Musik vom Handy funktionieren auch ohne diese Option.</string>
+</resources>

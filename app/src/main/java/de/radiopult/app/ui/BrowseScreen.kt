@@ -42,9 +42,23 @@ import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Radio
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import de.radiopult.app.Appearance
+import de.radiopult.app.Artwork
+import de.radiopult.app.BroadcasterLogos
+import de.radiopult.app.BrowseUi
+import de.radiopult.app.currentSong
+import de.radiopult.app.dabLogo
+import de.radiopult.app.isBroadcast
+import de.radiopult.app.isFilterPage
+import de.radiopult.app.line
+import de.radiopult.app.logoFor
+import de.radiopult.app.stationMatchKey
+import de.radiopult.app.stationsEntry
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -60,6 +74,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -95,7 +110,8 @@ import java.util.Date
 @Composable
 fun BrowseScreen(vm: RadioViewModel, onBack: () -> Unit) {
     val s = vm.ui
-    val b = vm.browse
+    val b = vm.browsePreview ?: vm.browse
+    val canBrowse = !vm.changingPreset && !s.reconnecting
     val mode = s.mode
     val isDab = mode?.id.equals("DAB", ignoreCase = true)
     val isStationList = isDab || mode?.id.equals("IR", ignoreCase = true)
@@ -106,6 +122,10 @@ fun BrowseScreen(vm: RadioViewModel, onBack: () -> Unit) {
     var favoriteFor by remember { mutableStateOf<NavItem?>(null) }
     var confirmOverwrite by remember { mutableStateOf<Pair<NavItem, Preset>?>(null) }
 
+    DisposableEffect(vm) {
+        vm.setBrowserVisible(true)
+        onDispose { vm.setBrowserVisible(false) }
+    }
     // bei jedem Quellenwechsel von oben neu laden
     LaunchedEffect(s.modeKey) { vm.openBrowser() }
     LaunchedEffect(b.path) {
@@ -114,32 +134,48 @@ fun BrowseScreen(vm: RadioViewModel, onBack: () -> Unit) {
     }
 
     val goBack = { if (!vm.browseUp()) onBack() }
-    val shown = if (filter.isBlank()) b.items else b.items.filter { it.name.contains(filter.trim(), ignoreCase = true) }
+    val index = BroadcasterLogos.index
+    val shown = remember(b.items, filter, index, isDab) {
+        if (filter.isBlank()) b.items else b.items.filter {
+            it.name.contains(filter.trim(), ignoreCase = true) ||
+                (isDab && it.playable && index.displayName(it.name).contains(filter.trim(), ignoreCase = true))
+        }
+    }
+    val names = remember(b.items) { b.items.filter { it.playable }.groupingBy { stationMatchKey(it.name) }.eachCount() }
+    val keys = remember(b.items) { b.items.groupingBy { it.key }.eachCount() }
+    val filters = remember(b.items) { isFilterPage(b.items) }
+    val results = remember(b.items) { if (filters) stationsEntry(b.items) else null }
+    val presets = remember(s.presets) { s.validPresets() }
+    val logos = remember(s.host, s.modeKey, presets) {
+        presets.filterNot { it.empty }.groupBy { stationMatchKey(it.name) }
+            .mapValues { (_, slots) -> slots.singleOrNull()?.let(s::logoFor) }
+    }
 
     SubScreen(
         vm,
         mode?.listTitle() ?: stringResource(R.string.browse_list),
         onBack = goBack,
         actions = {
-            if (b.items.size > 10) {
+            if (b.items.isNotEmpty()) {
                 IconButton(onClick = {
                     filtering = !filtering
                     if (!filtering) filter = ""
                 }) { Icon(Icons.Filled.FilterList, contentDescription = stringResource(R.string.browse_filter)) }
             }
             if (isDab) {
-                IconButton(onClick = vm::dabScan, enabled = !b.scanning) {
+                IconButton(onClick = vm::dabScan, enabled = !b.scanning && canBrowse) {
                     Icon(Icons.Filled.SettingsInputAntenna, contentDescription = stringResource(R.string.browse_scan))
                 }
             }
-            IconButton(onClick = vm::openBrowser, enabled = !b.loading) {
+            IconButton(onClick = vm::openBrowser, enabled = !b.loading && canBrowse) {
                 Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.reload))
             }
         },
-        bottomBar = { if (s.station.isNotEmpty()) MiniPlayer(s, onPlayStop = vm::playStop) },
+        bottomBar = { if (s.station.isNotEmpty()) MiniPlayer(s, vm.appearance, onPlayStop = vm::playStop, onRemote = onBack) },
     ) { pad ->
         Column(Modifier.fillMaxSize().padding(pad)) {
-            if (b.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (b.loading || vm.changingPreset) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (vm.changingPreset) HintText(stringResource(vm.presetBusyText))
             if (b.path.isNotEmpty()) {
                 Text(
                     b.path.joinToString(" › "),
@@ -150,18 +186,23 @@ fun BrowseScreen(vm: RadioViewModel, onBack: () -> Unit) {
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
+            if (b.error == null && !b.scanning && b.form == null) {
+                ListProgress(b, canBrowse, onMore = vm::loadMore)
+            }
             if (filtering) {
+                val focus = remember { FocusRequester() }
+                LaunchedEffect(Unit) { focus.requestFocus() }
                 OutlinedTextField(
                     value = filter,
                     onValueChange = { filter = it },
-                    placeholder = { Text(stringResource(R.string.filter_placeholder)) },
+                    placeholder = { Text(stringResource(if (b.next != null || b.stuck) R.string.filter_loaded else R.string.filter_placeholder)) },
                     singleLine = true,
                     trailingIcon = {
                         if (filter.isNotEmpty()) {
                             IconButton(onClick = { filter = "" }) { Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.clear)) }
                         }
                     },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus).padding(horizontal = 16.dp, vertical = 4.dp),
                 )
             }
             when {
@@ -180,7 +221,7 @@ fun BrowseScreen(vm: RadioViewModel, onBack: () -> Unit) {
 
                 b.error != null -> Column(Modifier.padding(16.dp)) {
                     HintText(b.error)
-                    TextButton(onClick = vm::openBrowser) { Text(stringResource(R.string.retry)) }
+                    TextButton(onClick = vm::openBrowser, enabled = canBrowse) { Text(stringResource(R.string.reload)) }
                 }
 
                 // Viele CD-Radios geben die Titel der CD gar nicht über die Schnittstelle heraus.
@@ -190,8 +231,13 @@ fun BrowseScreen(vm: RadioViewModel, onBack: () -> Unit) {
                     HintText(stringResource(R.string.browse_empty))
                     if (isDab) {
                         Spacer(Modifier.padding(4.dp))
-                        Button(onClick = vm::dabScan) { Text(stringResource(R.string.browse_start_scan)) }
+                        Button(onClick = vm::dabScan, enabled = canBrowse) { Text(stringResource(R.string.browse_start_scan)) }
                     }
+                }
+
+                !b.loading && shown.isEmpty() -> Column(Modifier.padding(16.dp)) {
+                    HintText(stringResource(R.string.filter_empty))
+                    TextButton(onClick = { filter = "" }) { Text(stringResource(R.string.clear)) }
                 }
 
                 else -> LazyColumn(
@@ -202,18 +248,28 @@ fun BrowseScreen(vm: RadioViewModel, onBack: () -> Unit) {
                     if (b.description.isNotBlank() || b.releaseDate != null) {
                         item(key = "description") { DescriptionCard(b.description, b.releaseDate) }
                     }
-                    itemsIndexed(shown, key = { _, it -> it.key }) { index, item ->
+                    itemsIndexed(shown, key = { i, item ->
+                        if (keys[item.key] == 1) item.key else "duplicate-${item.key}-$i"
+                    }) { index, item ->
                         val playable = !item.folder && !item.search && !item.form && !item.message
+                        val match = remember(item.name) { stationMatchKey(item.name) }
+                        val unique = names[match] == 1
+                        val listed = remember(s.host, s.modeKey, item) { if (item.playable) s.dabLogo(item.name) else null }
+                        val actionable = !b.loading && canBrowse && item.key >= 0 && keys[item.key] == 1
                         NavRow(
                             item = item,
+                            name = if (item.playable) stationLabel(s, item.name) else item.name,
                             shape = groupShape(index, shown.lastIndex),
-                            station = isStationList,
-                            playing = playable && item.name.equals(s.station, ignoreCase = true),
-                            enabled = !b.loading,
+                            station = isStationList && item.playable,
+                            filter = filters && item != results,
+                            results = item == results,
+                            logo = if (unique) logos[match] ?: listed else null,
+                            playing = playable && unique && s.playing && match == stationMatchKey(s.station),
+                            enabled = actionable,
                             onClick = { if (item.search) searchIn = item else vm.openItem(item) },
                             // Favoriten nur, wenn das Radio für diese Quelle Speicherplätze meldet
-                            favorite = if (playable && s.presets.isNotEmpty()) {
-                                s.presets.any { it.name.equals(item.name, ignoreCase = true) }
+                            favorite = if (playable && presets.isNotEmpty()) {
+                                match in logos
                             } else {
                                 null
                             },
@@ -229,7 +285,7 @@ fun BrowseScreen(vm: RadioViewModel, onBack: () -> Unit) {
     favoriteFor?.let { item ->
         PresetPickerDialog(
             item = item,
-            presets = s.presets,
+            presets = presets,
             onDismiss = { favoriteFor = null },
             onPick = { slot ->
                 favoriteFor = null
@@ -271,11 +327,39 @@ fun BrowseScreen(vm: RadioViewModel, onBack: () -> Unit) {
     }
 }
 
+/** Keep the continuation visible while scrolling and when a filter has no matches. */
+@Composable
+private fun ListProgress(b: BrowseUi, enabled: Boolean, onMore: () -> Unit) {
+    val count = b.items.size
+    val total = b.reportedTotal
+    val label = when {
+        b.stuck && total != null -> stringResource(R.string.list_stuck_total, count, total)
+        b.stuck -> stringResource(R.string.list_stuck, count)
+        total != null -> stringResource(R.string.list_loaded_total, count, total)
+        b.next != null -> stringResource(R.string.list_partial, count)
+        else -> return
+    }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        HintText(label, Modifier.weight(1f).padding(vertical = 4.dp))
+        if (b.next != null) {
+            TextButton(onClick = onMore, enabled = enabled && !b.loading) { Text(stringResource(R.string.list_more)) }
+        }
+    }
+}
+
 @Composable
 private fun NavRow(
     item: NavItem,
+    name: String,
     shape: Shape,
     station: Boolean,
+    /** A search filter of the radio, and the entry that opens the matching stations. */
+    filter: Boolean,
+    results: Boolean,
+    logo: Artwork.Logo?,
     playing: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
@@ -284,10 +368,11 @@ private fun NavRow(
     onMore: (() -> Unit)?,
 ) {
     val cs = MaterialTheme.colorScheme
+    val highlighted = playing || results
     Surface(
         shape = shape,
-        color = if (playing) cs.primaryContainer else cs.surfaceContainer,
-        contentColor = if (playing) cs.onPrimaryContainer else cs.onSurface,
+        color = if (highlighted) cs.primaryContainer else cs.surfaceContainer,
+        contentColor = if (highlighted) cs.onPrimaryContainer else cs.onSurface,
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
@@ -300,22 +385,33 @@ private fun NavRow(
                 .padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = if (favorite != null || onMore != null) 4.dp else 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
+            if (station) {
+                ArtworkTile(name, 40.dp, logo)
+            } else Icon(
                 when {
                     playing -> Icons.Filled.GraphicEq
+                    results -> Icons.Filled.Radio
+                    filter -> Icons.Filled.Tune
                     item.folder -> Icons.Outlined.Folder
                     item.search -> Icons.Filled.Search
                     item.form -> Icons.AutoMirrored.Filled.Login
                     item.message -> Icons.Outlined.Info
-                    station -> Icons.Outlined.Radio
                     else -> Icons.Filled.MusicNote
                 },
-                contentDescription = if (playing) stringResource(R.string.now_playing) else null,
-                tint = if (playing) cs.primary else cs.onSurfaceVariant,
+                contentDescription = when {
+                    playing -> stringResource(R.string.now_playing)
+                    filter -> stringResource(R.string.browse_search_filter)
+                    else -> null
+                },
+                tint = when {
+                    playing -> cs.primary
+                    results -> cs.onPrimaryContainer
+                    else -> cs.onSurfaceVariant
+                },
             )
             Spacer(Modifier.width(16.dp))
             Text(
-                item.name,
+                name,
                 style = if (item.message) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge,
                 fontStyle = if (item.message) FontStyle.Italic else FontStyle.Normal,
                 maxLines = if (item.message) 6 else 2,
@@ -323,7 +419,11 @@ private fun NavRow(
                 modifier = Modifier.weight(1f),
             )
             if (item.folder || item.search || item.form) {
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = cs.onSurfaceVariant)
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null,
+                    tint = if (results) cs.onPrimaryContainer else cs.onSurfaceVariant)
+            }
+            if (station && playing) {
+                Icon(Icons.Filled.GraphicEq, stringResource(R.string.now_playing), Modifier.size(18.dp))
             }
             if (favorite != null) {
                 IconButton(onClick = onFavorite, enabled = enabled) {
@@ -482,7 +582,7 @@ private fun CdWithoutList(onPrev: () -> Unit, onNext: () -> Unit) {
 
 /** Unten immer sichtbar, was gerade läuft, mit Stopp/Abspielen – auch tief in der Senderliste. */
 @Composable
-private fun MiniPlayer(s: RadioUi, onPlayStop: () -> Unit) {
+private fun MiniPlayer(s: RadioUi, appearance: Appearance, onPlayStop: () -> Unit, onRemote: () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Row(
             Modifier
@@ -491,26 +591,25 @@ private fun MiniPlayer(s: RadioUi, onPlayStop: () -> Unit) {
                 .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center,
+            Row(
+                Modifier.weight(1f).clickable(onClickLabel = stringResource(R.string.return_remote), onClick = onRemote)
+                    .heightIn(min = 52.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Filled.Radio, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(s.station, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (s.artist.isNotEmpty()) {
-                    Text(
-                        s.artist,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                PlaybackArt(s, 44.dp, appearance)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(stationLabel(s, s.station), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val info = if (s.reconnecting) stringResource(R.string.reconnecting) else if (s.buffering) stringResource(R.string.buffering) else
+                        s.currentSong()?.line?.takeIf { isBroadcast(s.mode?.id) }
+                            ?: listOf(s.text, s.artist).filter { it.isNotBlank() && it != s.station }.distinct().joinToString(" · ")
+                    if (info.isNotEmpty()) {
+                        Text(info, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
-            FilledIconButton(onClick = onPlayStop) {
+            FilledIconButton(onClick = onPlayStop, enabled = !s.reconnecting) {
                 Icon(
                     if (s.playing) Icons.Filled.Stop else Icons.Filled.PlayArrow,
                     contentDescription = if (s.playing) stringResource(R.string.stop) else stringResource(R.string.play),

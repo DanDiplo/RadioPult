@@ -11,6 +11,7 @@
 <li>FM tuning with frequency display</li>
 <li>Presets: recall, save the current station or any station from the list, rename, change the stream address, delete, reorder</li>
 <li>Station list for internet radio and DAB with search and DAB scan, CD track list, USB browsing, context menus and sign-in forms</li>
+<li>Preview recent Internet radio folders, check how many entries have loaded and load more while browsing. Repeated folders are detected. Share a diagnostic log from the device list even when the radio is unreachable.</li>
 <li>Multiroom groups and stereo pairs</li>
 <li>Play music from the phone on the radio</li>
 <li>Bluetooth pairing</li>
@@ -20,6 +21,6 @@
 <li>Remembers the last radio and its PIN and reconnects on start</li>
 </ul>
 
-<p>No account, no ads, no tracking. The app talks to the radio directly in your local network.</p>
+<p>No account, no ads, no tracking. The app talks to the radio directly in your local network. Online artwork is optional. Broadcaster logos load station lists from broadcasters in your country and send the ID of the playing DAB station through your DNS service. Automatic logo matching sends the names of favorites and listed DAB stations to Radio Browser, with your country for DAB. Manual searches send the search term. Automatic album artwork is off by default. If enabled, it sends the current artist and title to MusicBrainz, including during background playback and for phone tracks without embedded art. Cover Art Archive and Internet Archive receive cover requests by ID. These services see your IP address. Covers are cached in memory only. Images load from external websites.</p>
 
 <p>Not included: alarms, firmware updates, Spotify Connect and other streaming apps.</p>

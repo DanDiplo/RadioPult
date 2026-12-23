@@ -17,14 +17,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Lan
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -52,6 +57,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -65,13 +71,19 @@ import de.radiopult.app.fsapi.RadioDevice
 @Composable
 fun DevicesScreen(vm: RadioViewModel, onSetup: () -> Unit) {
     var pinFor by remember { mutableStateOf<RadioDevice?>(null) }
+    var appearance by rememberSaveable { mutableStateOf(false) }
+    if (appearance) AppearanceDialog(vm.appearance) { appearance = false }
     var manual by rememberSaveable { mutableStateOf(false) }
+    var clearLog by rememberSaveable { mutableStateOf(false) }
+    if (clearLog) ClearLogDialog { clearLog = false }
 
     /** Mit gespeicherter PIN direkt verbinden; nur beim ersten Mal oder wenn es nicht klappt nach der PIN fragen. */
     fun open(device: RadioDevice) {
+        val wrongPin = vm.connectFailure?.takeIf { it.host == device.host }?.wrongPin == true
         vm.clearError()
-        if (vm.hasSavedPin(device.host)) {
-            vm.connect(device, vm.savedPin(device.host)) { pinFor = device }
+        if (vm.hasSavedPin(device.host) && !wrongPin) {
+            // Eine andere PIN hilft nicht, wenn das Radio gar nicht antwortet
+            vm.connect(device, vm.savedPin(device.host)) { if (it) pinFor = device }
         } else {
             pinFor = device
         }
@@ -82,6 +94,9 @@ fun DevicesScreen(vm: RadioViewModel, onSetup: () -> Unit) {
             TopAppBar(
                 title = { Text("RadioPult") },
                 actions = {
+                    IconButton(onClick = { appearance = true }) {
+                        Icon(Icons.Outlined.Palette, contentDescription = stringResource(R.string.appearance))
+                    }
                     IconButton(onClick = vm::scan, enabled = !vm.scanning) {
                         Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.search_again))
                     }
@@ -145,10 +160,23 @@ fun DevicesScreen(vm: RadioViewModel, onSetup: () -> Unit) {
                                 }
                             },
                             headlineContent = { Text(device.name, style = MaterialTheme.typography.titleMedium) },
-                            supportingContent = { Text(device.host) },
+                            supportingContent = {
+                                Column {
+                                    Text(device.host)
+                                    vm.connectFailure?.takeIf { it.host == device.host && pinFor == null }?.let {
+                                        Text(
+                                            stringResource(if (it.wrongPin) R.string.connect_failed_pin else R.string.connect_failed),
+                                            color = MaterialTheme.colorScheme.error,
+                                        )
+                                    }
+                                }
+                            },
                             trailingContent = {
                                 if (vm.connectingHost == device.host && pinFor == null) {
-                                    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                                        TextButton(onClick = vm::cancelConnect) { Text(stringResource(R.string.cancel)) }
+                                    }
                                 } else {
                                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
                                 }
@@ -161,6 +189,12 @@ fun DevicesScreen(vm: RadioViewModel, onSetup: () -> Unit) {
                         Icon(Icons.Filled.Lan, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.connect_by_ip))
+                    }
+                    ShareLogButton()
+                    TextButton(onClick = { clearLog = true }) {
+                        Icon(Icons.Outlined.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.clear_debug_log))
                     }
                 }
             }
@@ -186,6 +220,7 @@ fun DevicesScreen(vm: RadioViewModel, onSetup: () -> Unit) {
             error = vm.connectError,
             onDismiss = {
                 pinFor = null
+                vm.cancelConnect()
                 vm.clearError()
             },
             onConnect = { pin -> vm.connect(device, pin) },
@@ -194,9 +229,19 @@ fun DevicesScreen(vm: RadioViewModel, onSetup: () -> Unit) {
 }
 
 @Composable
+private fun ShareLogButton() {
+    val context = LocalContext.current
+    TextButton(onClick = { shareDebugLog(context) }) {
+        Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(stringResource(R.string.share_debug_log))
+    }
+}
+
+@Composable
 private fun EmptyDevices(modifier: Modifier, onScan: () -> Unit, onManual: () -> Unit) {
     Column(
-        modifier.fillMaxSize().padding(32.dp),
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -222,6 +267,7 @@ private fun EmptyDevices(modifier: Modifier, onScan: () -> Unit, onManual: () ->
             Text(stringResource(R.string.search_again))
         }
         TextButton(onClick = onManual) { Text(stringResource(R.string.connect_by_ip)) }
+        ShareLogButton()
     }
 }
 
@@ -270,7 +316,7 @@ private fun PinDialog(
         onDismissRequest = { if (!connecting) onDismiss() },
         title = { Text(device.name) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(
                     value = pin,
                     onValueChange = { pin = it.filter(Char::isDigit).take(8) },
@@ -282,6 +328,7 @@ private fun PinDialog(
                 if (error != null) {
                     Spacer(Modifier.height(8.dp))
                     Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    ShareLogButton()
                 }
             }
         },
@@ -295,7 +342,7 @@ private fun PinDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !connecting) { Text(stringResource(R.string.cancel)) }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
         },
     )
 }

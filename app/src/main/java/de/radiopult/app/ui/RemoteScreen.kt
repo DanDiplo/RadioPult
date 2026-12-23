@@ -1,17 +1,20 @@
 package de.radiopult.app.ui
 
-import android.graphics.BitmapFactory
+import android.graphics.Bitmap
 import android.os.SystemClock
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -34,7 +37,6 @@ import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PowerSettingsNew
-import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOn
@@ -57,6 +59,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
@@ -75,14 +78,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import de.radiopult.app.Artwork
 import de.radiopult.app.FmRange
 import de.radiopult.app.Mode
 import de.radiopult.app.Preset
@@ -90,14 +94,18 @@ import de.radiopult.app.R
 import de.radiopult.app.RadioUi
 import de.radiopult.app.RadioViewModel
 import de.radiopult.app.TrackDetails
+import de.radiopult.app.currentSong
 import de.radiopult.app.fsapi.Values
+import de.radiopult.app.isBroadcast
+import de.radiopult.app.line
 import de.radiopult.app.localmusic.LocalPlayer
+import de.radiopult.app.logoFor
+import de.radiopult.app.prominentColor
+import de.radiopult.app.tinted
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import java.net.HttpURLConnection
-import java.net.URL
-import kotlin.math.roundToInt
 
 /** Unterseiten der Fernbedienung. */
 private enum class Page { REMOTE, SETTINGS, LANGUAGE, SLEEP, CLOCK, FAVORITES, BROWSE, MULTIROOM, BLUETOOTH, LOCAL_MUSIC }
@@ -115,6 +123,7 @@ fun RemoteScreen(vm: RadioViewModel) {
     // nach dem Trennen oder im Standby zurück zur Fernbedienung
     val s = vm.ui
     val available = s.connected && s.power
+    LoadStationNames(s, vm.appearance)
     // Einstellungen (auch Multiroom) und Musik vom Handy gehen auch im Standby
     LaunchedEffect(available) {
         if (!available && page !in listOf(Page.SETTINGS, Page.MULTIROOM, Page.LOCAL_MUSIC)) page = Page.REMOTE
@@ -216,7 +225,7 @@ private fun RemoteMain(
                         }
                     }
                     if (s.connected && s.power) {
-                        FilledTonalIconButton(onClick = vm::togglePower) {
+                        FilledTonalIconButton(onClick = vm::togglePower, enabled = !s.reconnecting) {
                             Icon(Icons.Filled.PowerSettingsNew, contentDescription = stringResource(R.string.power_off))
                         }
                     }
@@ -257,7 +266,11 @@ private fun RemoteMain(
             ) {
                 s.error?.let { ErrorBanner(it) }
                 PlayerCard(vm)
-                if (s.modes.isNotEmpty()) {
+                if (vm.changingPreset) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text(stringResource(vm.presetBusyText))
+                }
+                if (s.modes.isNotEmpty() && !vm.changingPreset && !s.reconnecting) {
                     SourcesRow(
                         s,
                         localActive = LocalPlayer.ui.active && LocalPlayer.ui.radioHost == vm.current?.host,
@@ -267,7 +280,7 @@ private fun RemoteMain(
                         onLocalMusic = onLocalMusic,
                     )
                 }
-                PresetsGrid(s, onSelect = vm::selectPreset, onEdit = onFavorites)
+                PresetsGrid(s, enabled = !vm.changingPreset && !s.reconnecting, onSelect = vm::selectPreset, onEdit = onFavorites)
                 Spacer(Modifier.height(8.dp))
             }
         }
@@ -318,58 +331,68 @@ private fun StandbyPane(modifier: Modifier, error: String?, onPowerOn: () -> Uni
 private fun PlayerCard(vm: RadioViewModel) {
     val s = vm.ui
     val modeLabel = s.mode?.label.orEmpty()
+    val colors = MaterialTheme.colorScheme
+    val local = LocalPlayer.ui.takeIf { it.active && it.radioHost == s.host && s.mode?.isDmr == true }?.track
+    val title = local?.title ?: stationLabel(s, s.station)
+    val status = when {
+        s.reconnecting -> stringResource(R.string.reconnecting)
+        s.buffering -> stringResource(R.string.buffering)
+        s.playing -> stringResource(R.string.now_playing)
+        else -> stringResource(R.string.stopped)
+    }
+    val radio = local == null && isBroadcast(s.mode?.id)
+    val detail = when {
+        local != null -> listOf(local.artist, local.album)
+        radio -> listOf(s.currentSong()?.line.orEmpty())
+        else -> listOf(s.text, s.artist)
+    }
+    val subtitle = detail.filter { it.isNotBlank() && !it.equals(title, true) }.distinct().joinToString(" · ")
+    var art by remember { mutableStateOf<Bitmap?>(null) }
+    var tint by remember { mutableStateOf<Color?>(null) }
+    LaunchedEffect(art) {
+        val image = art
+        tint = if (image == null) null else withContext(Dispatchers.Default) { prominentColor(image) }
+    }
+    val background by animateColorAsState(
+        tint?.let { tinted(colors.surfaceContainerLow, it, listOf(colors.onSurface, colors.onSurfaceVariant, colors.primary)) }
+            ?: colors.surfaceContainerLow,
+        tween(500), label = "player",
+    )
     Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(26.dp),
+        color = background,
+        border = BorderStroke(1.dp, colors.outlineVariant),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(20.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Cover(s.coverUrl, Modifier.size(112.dp).clip(RoundedCornerShape(20.dp)))
-                Spacer(Modifier.width(16.dp))
-                Column(Modifier.weight(1f)) {
-                    if (modeLabel.isNotEmpty()) {
-                        Text(
-                            modeLabel,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        Spacer(Modifier.height(2.dp))
+        Column(Modifier.padding(16.dp)) {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val compact = maxWidth < 310.dp || LocalDensity.current.fontScale > 1.3f
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        PlaybackArt(s, if (compact) 76.dp else 104.dp, vm.appearance, onImage = { art = it })
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                listOf(modeLabel, status).filter { it.isNotBlank() }.joinToString(" · "),
+                                style = MaterialTheme.typography.labelMedium, color = colors.primary,
+                            )
+                            if (!compact) PlayerTitle(s, title, subtitle)
+                        }
+                        if (!s.isFm && s.station.isNotEmpty()) {
+                            IconButton(onClick = vm::loadDetails) {
+                                Icon(Icons.Outlined.Info, contentDescription = stringResource(R.string.track_details))
+                            }
+                        }
                     }
-                    // UKW: die Frequenz ist das Wichtigste, der Sendername (RDS) kommt dazu
-                    if (s.isFm && s.frequency != null) {
-                        Text(Values.frequency(s.frequency), style = MaterialTheme.typography.headlineSmall)
-                    }
-                    Text(
-                        s.station.ifEmpty { if (s.isFm && s.frequency != null) "" else "—" },
-                        style = if (s.isFm && s.frequency != null) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (s.artist.isNotEmpty()) {
+                    if (compact) PlayerTitle(s, title, subtitle)
+                    if (radio && s.broadcast.message.isNotEmpty()) {
+                        // Full width for up to 128 characters. Two lines at least, so that the buttons rarely move
                         Text(
-                            s.artist,
-                            style = MaterialTheme.typography.titleSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            s.broadcast.message, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
+                            minLines = 2, maxLines = 4, overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
-                if (!s.isFm && s.station.isNotEmpty()) {
-                    IconButton(onClick = vm::loadDetails) {
-                        Icon(Icons.Outlined.Info, contentDescription = stringResource(R.string.track_details))
-                    }
-                }
-            }
-            if (s.text.isNotEmpty()) {
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    s.text,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
             if ((s.durationMs ?: 0) > 0 && s.positionMs != null) {
                 Spacer(Modifier.height(8.dp))
@@ -377,7 +400,7 @@ private fun PlayerCard(vm: RadioViewModel) {
             }
             if (s.isFm && s.fmRange != null && s.frequency != null) {
                 Spacer(Modifier.height(8.dp))
-                TuningRow(s.frequency, s.fmRange, onTune = vm::setFrequency, onStep = vm::stepFrequency)
+                TuningRow(s.frequency, s.fmRange, enabled = !vm.changingPreset && !s.reconnecting, onTune = vm::setFrequency, onStep = vm::stepFrequency)
             }
             Spacer(Modifier.height(20.dp))
             Row(
@@ -387,7 +410,7 @@ private fun PlayerCard(vm: RadioViewModel) {
             ) {
                 // UKW: vor/zurück sucht den nächsten Sender
                 if (s.canSkip) {
-                    FilledTonalIconButton(onClick = vm::previous, modifier = Modifier.size(56.dp)) {
+                    FilledTonalIconButton(onClick = vm::previous, enabled = !vm.changingPreset && !s.reconnecting, modifier = Modifier.size(56.dp)) {
                         Icon(
                             if (s.isFm) Icons.Filled.FastRewind else Icons.Filled.SkipPrevious,
                             contentDescription = stringResource(if (s.isFm) R.string.fm_seek_down else R.string.previous),
@@ -397,6 +420,7 @@ private fun PlayerCard(vm: RadioViewModel) {
                 }
                 FilledIconButton(
                     onClick = vm::playStop,
+                    enabled = !s.reconnecting,
                     modifier = Modifier.width(112.dp).height(72.dp),
                     shape = RoundedCornerShape(24.dp),
                 ) {
@@ -407,7 +431,7 @@ private fun PlayerCard(vm: RadioViewModel) {
                     )
                 }
                 if (s.canSkip) {
-                    FilledTonalIconButton(onClick = vm::next, modifier = Modifier.size(56.dp)) {
+                    FilledTonalIconButton(onClick = vm::next, enabled = !vm.changingPreset && !s.reconnecting, modifier = Modifier.size(56.dp)) {
                         Icon(
                             if (s.isFm) Icons.Filled.FastForward else Icons.Filled.SkipNext,
                             contentDescription = stringResource(if (s.isFm) R.string.fm_seek_up else R.string.skip_next),
@@ -420,7 +444,7 @@ private fun PlayerCard(vm: RadioViewModel) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally)) {
                     if (s.canShuffle) {
                         val on = s.shuffle == true
-                        IconToggleButton(checked = on, onCheckedChange = { vm.toggleShuffle() }) {
+                        IconToggleButton(checked = on, onCheckedChange = { vm.toggleShuffle() }, enabled = !s.reconnecting) {
                             Icon(
                                 if (on) Icons.Filled.ShuffleOn else Icons.Filled.Shuffle,
                                 contentDescription = stringResource(if (on) R.string.shuffle_on else R.string.shuffle_off),
@@ -430,7 +454,7 @@ private fun PlayerCard(vm: RadioViewModel) {
                     }
                     if (s.canRepeat) {
                         val r = s.repeat ?: 0
-                        IconToggleButton(checked = r != 0, onCheckedChange = { vm.cycleRepeat() }) {
+                        IconToggleButton(checked = r != 0, onCheckedChange = { vm.cycleRepeat() }, enabled = !s.reconnecting) {
                             Icon(
                                 when (r) {
                                     1 -> Icons.Filled.RepeatOn
@@ -452,10 +476,24 @@ private fun PlayerCard(vm: RadioViewModel) {
             } else {
                 Spacer(Modifier.height(12.dp))
             }
-            VolumeRow(s, vm::setVolume, vm::toggleMute)
+            VolumeRow(s, vm::setVolume, vm::toggleMute, vm::volumeStep)
         }
     }
     s.details?.let { DetailsDialog(s, it, onDismiss = vm::clearDetails) }
+}
+
+@Composable
+private fun PlayerTitle(s: RadioUi, title: String, subtitle: String) {
+    val frequency = s.frequency?.takeIf { s.isFm }?.let { Values.frequency(it) }
+    Text(
+        frequency ?: title.ifEmpty { "—" },
+        style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
+    )
+    val info = listOfNotNull(title.takeIf { frequency != null }, subtitle).filter { it.isNotBlank() }.joinToString(" · ")
+    if (info.isNotEmpty()) {
+        Text(info, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 3, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 /** Fortschritt im Titel; zählt zwischen zwei Abfragen selbst weiter, Spulen nur wo die Quelle es kann. */
@@ -463,13 +501,13 @@ private fun PlayerCard(vm: RadioViewModel) {
 private fun SeekRow(s: RadioUi, onSeek: (Long) -> Unit) {
     val duration = s.durationMs ?: return
     var now by remember { mutableStateOf(SystemClock.elapsedRealtime()) }
-    LaunchedEffect(s.positionReadAt, s.playing) {
-        while (s.playing) {
+    LaunchedEffect(s.positionReadAt, s.playing, s.buffering, s.reconnecting) {
+        while (s.playing && !s.buffering && !s.reconnecting) {
             now = SystemClock.elapsedRealtime()
             delay(1000)
         }
     }
-    val elapsed = if (s.playing) (now - s.positionReadAt).coerceAtLeast(0) else 0
+    val elapsed = if (s.playing && !s.buffering) (now - s.positionReadAt).coerceAtLeast(0) else 0
     val position = ((s.positionMs ?: 0) + elapsed).coerceIn(0, duration)
     var dragging by remember { mutableStateOf<Float?>(null) }
     val shown = dragging?.toLong() ?: position
@@ -493,10 +531,10 @@ private fun SeekRow(s: RadioUi, onSeek: (Long) -> Unit) {
 
 /** UKW-Frequenz: in Rasterschritten oder per Schieber einstellen. */
 @Composable
-private fun TuningRow(frequency: Int, range: FmRange, onTune: (Int) -> Unit, onStep: (Int) -> Unit) {
+private fun TuningRow(frequency: Int, range: FmRange, enabled: Boolean, onTune: (Int) -> Unit, onStep: (Int) -> Unit) {
     var dragging by remember { mutableStateOf<Float?>(null) }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = { onStep(-1) }) {
+        IconButton(onClick = { onStep(-1) }, enabled = enabled) {
             Icon(Icons.Filled.Remove, contentDescription = stringResource(R.string.fm_step_down))
         }
         Slider(
@@ -507,9 +545,10 @@ private fun TuningRow(frequency: Int, range: FmRange, onTune: (Int) -> Unit, onS
                 dragging = null
             },
             valueRange = range.lower.toFloat()..range.upper.toFloat(),
+            enabled = enabled,
             modifier = Modifier.weight(1f),
         )
-        IconButton(onClick = { onStep(1) }) {
+        IconButton(onClick = { onStep(1) }, enabled = enabled) {
             Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.fm_step_up))
         }
     }
@@ -528,17 +567,23 @@ private fun TuningRow(frequency: Int, range: FmRange, onTune: (Int) -> Unit, onS
 private fun DetailsDialog(s: RadioUi, d: TrackDetails, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(s.station, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        title = { Text(stationLabel(s, s.station), maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (d.empty) HintText(stringResource(R.string.track_details_none))
+                val radio = isBroadcast(s.mode?.id)
+                val song = if (radio) s.currentSong()?.line.orEmpty() else ""
+                val recent = if (radio) s.broadcast.recent - song else emptyList()
+                if (d.empty && d.dabId == null && song.isEmpty() && recent.isEmpty()) HintText(stringResource(R.string.track_details_none))
                 listOf(
-                    R.string.track_artist to s.artist,
+                    R.string.now_playing to song,
+                    R.string.recent_messages to recent.joinToString("\n\n"),
+                    R.string.track_artist to if (radio) "" else s.artist,
                     R.string.track_album to d.album,
                     R.string.track_description to d.description,
                     R.string.track_artist_info to d.artistDescription,
                     R.string.track_album_info to d.albumDescription,
                     R.string.track_provider to d.provider,
+                    R.string.dab_station_id to d.dabId?.ifEmpty { stringResource(R.string.dab_station_id_none) }.orEmpty(),
                 ).filter { it.second.isNotBlank() }.forEach { (label, value) ->
                     Column {
                         Text(stringResource(label), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
@@ -552,15 +597,18 @@ private fun DetailsDialog(s: RadioUi, d: TrackDetails, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun VolumeRow(s: RadioUi, onVolume: (Int) -> Unit, onMute: () -> Unit) {
+private fun VolumeRow(s: RadioUi, onVolume: (Int) -> Unit, onMute: () -> Unit, onStep: (Int) -> Unit) {
     var dragging by remember { mutableStateOf<Float?>(null) }
     val shown = dragging ?: s.volume.toFloat()
     Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onMute) {
+        IconButton(onClick = onMute, enabled = !s.reconnecting) {
             Icon(
                 if (s.muted || s.volume == 0) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
                 contentDescription = if (s.muted) stringResource(R.string.unmute) else stringResource(R.string.mute),
             )
+        }
+        IconButton(onClick = { onStep(-1) }, enabled = !s.reconnecting && s.volume > 0) {
+            Icon(Icons.Filled.Remove, contentDescription = stringResource(R.string.volume_down))
         }
         Slider(
             value = shown.coerceIn(0f, s.volumeMax.toFloat()),
@@ -570,11 +618,16 @@ private fun VolumeRow(s: RadioUi, onVolume: (Int) -> Unit, onMute: () -> Unit) {
                 dragging = null
             },
             valueRange = 0f..s.volumeMax.toFloat(),
+            enabled = !s.reconnecting,
             modifier = Modifier.weight(1f),
         )
+        IconButton(onClick = { onStep(1) }, enabled = !s.reconnecting && (s.volume < s.volumeMax || s.muted)) {
+            Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.volume_up))
+        }
         Text(
             shown.roundToInt().toString(),
-            modifier = Modifier.width(36.dp),
+            color = if (s.muted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.width(32.dp),
             textAlign = TextAlign.End,
             style = MaterialTheme.typography.labelLarge,
         )
@@ -643,8 +696,8 @@ private fun SourcesRow(
 
 /** Favoriten als Tastenfeld wie am Radio: zwei Spalten, mehr Sender ohne Scrollen sichtbar. */
 @Composable
-private fun PresetsGrid(s: RadioUi, onSelect: (Preset) -> Unit, onEdit: () -> Unit) {
-    val stored = s.presets.filterNot { it.empty }
+private fun PresetsGrid(s: RadioUi, enabled: Boolean, onSelect: (Preset) -> Unit, onEdit: () -> Unit) {
+    val stored = remember(s.presets) { s.validPresets().filterNot { it.empty } }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionHeader(stringResource(R.string.favorites)) {
             if (s.presets.isNotEmpty()) {
@@ -655,83 +708,65 @@ private fun PresetsGrid(s: RadioUi, onSelect: (Preset) -> Unit, onEdit: () -> Un
         }
         if (stored.isEmpty()) {
             Text(
-                stringResource(R.string.no_favorites_stored),
+                stringResource(
+                    when {
+                        s.presetsLoading -> R.string.favorites_loading
+                        s.presetsUnread -> R.string.favorites_unread
+                        else -> R.string.no_favorites_stored
+                    },
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        stored.chunked(2).forEach { pair ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                pair.forEach { preset ->
-                    PresetTile(preset, active = s.isPlaying(preset), onClick = { onSelect(preset) }, Modifier.weight(1f))
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val minWidth = 160.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+            val columns = ((maxWidth + 8.dp) / (minWidth + 8.dp)).toInt().coerceIn(1, 4)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                stored.chunked(columns).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { preset ->
+                            val logo = remember(s.host, s.modeKey, s.presets, preset) { s.logoFor(preset) }
+                            PresetTile(
+                                preset, stationLabel(s, preset.name), logo, s.isPlaying(preset), s.playing && !s.buffering, enabled,
+                                onClick = { onSelect(preset) }, modifier = Modifier.weight(1f),
+                            )
+                        }
+                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
                 }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
         }
     }
 }
 
 @Composable
-private fun PresetTile(preset: Preset, active: Boolean, onClick: () -> Unit, modifier: Modifier) {
+private fun PresetTile(
+    preset: Preset, name: String, logo: Artwork.Logo?, active: Boolean, playing: Boolean, enabled: Boolean, onClick: () -> Unit, modifier: Modifier,
+) {
     val cs = MaterialTheme.colorScheme
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(20.dp),
-        color = if (active) cs.primaryContainer else cs.surfaceContainer,
+        enabled = enabled,
+        shape = RoundedCornerShape(18.dp),
+        color = if (active) cs.primaryContainer else cs.surfaceContainerLow,
         contentColor = if (active) cs.onPrimaryContainer else cs.onSurface,
-        modifier = modifier.height(72.dp),
+        border = BorderStroke(1.dp, if (active) cs.primary else cs.outlineVariant),
+        modifier = modifier.heightIn(min = 72.dp).semantics { selected = active },
     ) {
-        Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(36.dp).clip(RoundedCornerShape(12.dp))
-                    .background(if (active) cs.primary else cs.surfaceContainerHighest),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (active) {
-                    Icon(Icons.Filled.GraphicEq, contentDescription = stringResource(R.string.now_playing), tint = cs.onPrimary, modifier = Modifier.size(20.dp))
-                } else {
-                    Text("${preset.key + 1}", style = MaterialTheme.typography.titleSmall, color = cs.onSurfaceVariant)
+        Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            ArtworkTile(name, 40.dp, logo)
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("${preset.key + 1}", style = MaterialTheme.typography.labelMedium, color = cs.primary)
+                    if (active && playing) {
+                        Spacer(Modifier.width(6.dp))
+                        Icon(Icons.Filled.GraphicEq, stringResource(R.string.now_playing), Modifier.size(16.dp))
+                    }
                 }
+                Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            Spacer(Modifier.width(12.dp))
-            Text(
-                preset.name,
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
-}
-
-@Composable
-private fun Cover(url: String?, modifier: Modifier) {
-    var bitmap by remember(url) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(url) { bitmap = url?.let { loadBitmap(it) } }
-    Box(modifier.background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
-        val b = bitmap
-        if (b != null) {
-            Image(b, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        } else {
-            Icon(
-                Icons.Filled.Radio,
-                contentDescription = null,
-                modifier = Modifier.size(44.dp),
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
-        }
-    }
-}
-
-private suspend fun loadBitmap(url: String): ImageBitmap? = withContext(Dispatchers.IO) {
-    runCatching {
-        val conn = URL(url).openConnection() as HttpURLConnection
-        conn.connectTimeout = 4000
-        conn.readTimeout = 6000
-        try {
-            conn.inputStream.use { BitmapFactory.decodeStream(it) }?.asImageBitmap()
-        } finally {
-            conn.disconnect()
-        }
-    }.getOrNull()
 }

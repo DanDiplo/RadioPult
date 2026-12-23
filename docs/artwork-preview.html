@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RadioPult · Artwork preview</title>
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0; font:16px/1.35 "Segoe UI",Roboto,Arial,sans-serif;
+  --paper:#ebe5dc; --screen:#fff8f6; --ink:#221a16; --quiet:#68554a; --accent:#a04100;
+  --on:#fff; --tint:#ffdbcc; --card:#fff; --line:#e2d4cc;
+  background:var(--paper); color:var(--ink); padding:24px 12px;
+}
+body.dark{
+  color-scheme:dark; --paper:#110e0b; --screen:#1a120e; --ink:#f0dfd8; --quiet:#d7c2b9;
+  --accent:#ffb693; --on:#542104; --tint:#703718; --card:#271e1a; --line:#493930;
+}
+button,input{font:inherit;color:inherit;accent-color:var(--accent)}
+button{display:flex;align-items:center;justify-content:center;gap:6px;border:0;min-height:48px;padding:0 10px;background:none;border-radius:16px;cursor:pointer;font-weight:600}
+button:hover{box-shadow:inset 0 0 0 100px #8882}
+button:disabled,input:disabled{opacity:.48;cursor:default}
+#down,#up,#back{font-size:22px}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+svg{display:block;flex:none;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+header,main,footer{max-width:820px;margin:auto}
+header,nav,.row,.toolbar,.meta,.volume,.transport,.mini{display:flex;align-items:center}
+header,.toolbar,.row{justify-content:space-between}
+header{gap:12px;flex-wrap:wrap;margin-bottom:20px}
+h1,h2,p{margin:0}
+h1{font-size:22px;letter-spacing:-.8px}
+small,footer,.sub{color:var(--quiet);font-size:14px}
+nav{background:var(--screen);border-radius:24px;padding:4px;font-size:14px}
+nav button{border-radius:20px;padding:0 14px}
+[aria-pressed=true],.primary{background:var(--accent);color:var(--on)}
+#theme{margin-left:4px;border-left:1px solid var(--line);border-radius:0 20px 20px 0}
+main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+section{min-width:0;border-radius:34px;padding:12px 16px 16px;background:var(--screen);box-shadow:0 6px 24px #3514000c;display:flex;flex-direction:column}
+.toolbar{padding:2px 0 12px;font-size:21px;gap:8px}
+.toolbar b{margin-right:auto;font-weight:600;letter-spacing:-.6px}
+.toolbar button,.volume button,.mini>button:last-child{width:48px;flex:none}
+.player,.mini,.tile,.search{background:var(--card);border:1px solid var(--line)}
+.player{padding:16px 16px 8px;border-radius:24px}
+.meta{gap:16px;min-height:108px}
+.copy{min-width:0;overflow-wrap:anywhere;text-align:left}
+.meta strong{display:block;font-size:23px;line-height:1.12;letter-spacing:-.6px;margin:5px 0 7px}
+.meta .sub{line-height:1.35;min-height:2.7em}
+.status,.number{font-size:12px;color:var(--accent);font-weight:700}
+.transport{justify-content:center;gap:20px;margin:16px 0 8px}
+.transport button{width:52px;border-radius:50%}
+.transport .primary{width:94px;height:54px;border-radius:36px}
+.transport svg,.primary svg{fill:currentColor;stroke:none}
+.volume{margin:0 -10px}
+.volume input{width:0;flex:1;min-height:44px;margin:0;cursor:pointer}
+output{min-width:28px;font-size:14px;text-align:center;font-weight:bold}
+.row{margin:10px 0 4px}
+h2{font-size:18px;letter-spacing:-.4px}
+.row button{color:var(--accent);font-size:14px;padding-right:4px}
+.sources{display:flex;gap:6px}
+.sources button{border:1px solid var(--line);font-size:14px;flex:auto}
+.sources button[aria-pressed=true],.selected{background:var(--tint);color:var(--ink);border-color:var(--accent)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+.tile,.station{justify-content:flex-start;text-align:left;gap:10px;padding:10px;font-size:14px;min-height:70px;overflow-wrap:anywhere}
+.tile.selected{border-color:var(--accent);background:var(--tint)}
+.number{display:flex;gap:6px;align-items:center;margin-bottom:2px}
+.number svg,.station>svg{width:16px;height:16px;color:var(--accent)}
+.mark{width:42px;aspect-ratio:1;flex:none;display:grid;place-items:center;overflow:hidden;border-radius:25%;background:var(--tint);color:var(--accent);container-type:inline-size}
+.mark span{font:bold 42cqw/1 Arial,sans-serif;letter-spacing:-.06em}
+.mark svg{width:100%;height:100%;stroke:none}
+.meta .mark{width:min(34%,112px);border-radius:18%}
+.mark.a{background:#302389;color:#fcf4a7}
+.mark.b{background:#f6cb35;color:#24172d}
+.mark.b span{font:italic bold 61cqw Georgia}
+.mark.c{background:#fc5942;color:#211417}
+.mark.c span{font:900 56cqw Arial;letter-spacing:-.13em;padding-right:.12em}
+.mark.d{background:#094c43;color:#ccfaba}
+.mark.e{background:#baefff;color:#16375e}
+.mark.f{background:#682051;color:#ffbdc6}
+.search{display:flex;align-items:center;gap:10px;border-radius:20px;padding:0 16px;color:var(--quiet);margin-bottom:10px}
+.search input{background:none;border:0;min-height:48px;min-width:0;flex:1;color:var(--ink)}
+.station{width:100%;font-size:16px;padding:9px 12px;gap:14px}
+.station>svg{margin-left:auto}
+.station small,.mini small{display:block;font-weight:400;margin-top:2px}
+#list p{padding:18px}
+.mini{margin-top:auto;padding:6px 10px 6px 0;gap:4px;border-radius:20px}
+.mini button:first-child{flex:1;justify-content:start;gap:10px;font-size:15px}
+footer{text-align:center;margin:18px auto 0}
+@media(max-width:760px){
+  body{padding:12px 0}
+  main{display:block}
+  section{display:none;border-radius:24px}
+  section.active{display:flex;min-height:630px}
+  header,main,footer{max-width:410px}
+  header,footer{padding:0 10px;justify-content:center;text-align:center}
+  header{margin-bottom:12px}
+  nav button{padding:0 9px}
+}
+@media(max-width:370px){
+  section{padding:8px}
+  .tile{gap:6px;padding:6px}
+  .meta{gap:10px}
+  .meta strong{font-size:20px}
+  nav button{font-size:13px;padding:0 7px}
+}
+</style>
+<header>
+  <div><h1>RadioPult</h1><small>Artwork preview · Sample stations</small></div>
+  <nav aria-label="Preview controls">
+    <button data-art="logo">Logos</button><button data-art="song">Song art</button><button data-art="none">No images</button>
+    <button id="theme" aria-label="Toggle dark theme"></button>
+  </nav>
+</header>
+<main>
+  <section id="remote" class="active" aria-label="Remote">
+    <div class="toolbar"><b>Kitchen</b><button id="power" aria-label="Standby"></button></div>
+    <div class="player">
+      <div class="meta" aria-live="polite"></div>
+      <div class="transport">
+        <button id="prev" aria-label="Previous station"></button>
+        <button class="primary play"></button>
+        <button id="next" aria-label="Next station"></button>
+      </div>
+      <div class="volume">
+        <button id="mute"></button><button id="down" aria-label="Volume down">−</button>
+        <input type="range" aria-label="Volume" min="0" max="32" value="12" id="level">
+        <button id="up" aria-label="Volume up">+</button><output for="level">12</output>
+      </div>
+    </div>
+    <div class="row"><h2>Source</h2><button id="browse">Station list →</button></div>
+    <div class="sources"><button>DAB+</button><button>Internet radio</button></div>
+    <h2 style="margin-top:20px">Favorites</h2>
+    <div class="grid"></div>
+  </section>
+  <section id="directory" aria-label="Browse">
+    <div class="toolbar"><button id="back" aria-label="Back to remote">←</button><b>Station list</b><small></small></div>
+    <label class="search"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+      <input id="filter" type="search" aria-label="Filter stations" placeholder="Filter stations">
+    </label>
+    <div id="list"></div>
+    <div class="mini"><button id="return" aria-label="Return to remote"></button><button class="primary play"></button></div>
+  </section>
+</main>
+<footer>Try a preset or filter the station list. Both screens follow the same simulated radio. No audio or network access.</footer>
+<script>
+const $ = selector => document.querySelector(selector);
+const all = selector => [...document.querySelectorAll(selector)];
+const stations = [
+  ['Nightwave','NW','Mira Vale','Afterglow'],
+  ['Cadence','C','James Reed','All in Time'],
+  ['Studio 8','S8','Suki West','Soft Focus'],
+  ['Field Notes','FN','','The Woodland Hour'],
+  ['Coast FM','CF','Etta Pines','Sea Glass'],
+  ['Velvet Soul','VS','Otis Lane','All the Way Home']
+];
+const sources = {'DAB+':[0,1,2,3,4,5], 'Internet radio':[4,2,5,1]};
+let source = 'DAB+', current = 0, art = 'song', playing = true, muted = false, power = true;
+const icon = path => '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+path+'"/></svg>';
+const eq = icon('M3 10v4m4-9v14m5-17v20m5-15v10m4-8v6');
+$('#prev').innerHTML = icon('M5 5h3v14H5z M19 5 9 12l10 7z');
+$('#next').innerHTML = icon('M16 5h3v14h-3z M5 5l10 7-10 7z');
+$('#power').innerHTML = icon('M12 2v9 M6 5a9 9 0 1 0 12 0');
+$('#theme').innerHTML = icon('M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z');
+function sleeve(i) {
+  const colours = ['#ed724b','#5e69aa','#c74791','#417569','#289fa6','#803677'];
+  return `<svg viewBox="0 0 100 100" aria-hidden="true">
+    <rect width="100" height="100" fill="${colours[i]}"/>
+    <circle cx="${60-i*5}" cy="42" r="26" fill="#ffdb89"/>
+    <path fill="#552954" d="M0 42 8 39 22 55 37 46 53 58 79 39 85 42 100 33V100H0Z"/>
+    <path fill="#201e44" d="M0 51Q28 77 60 61T100 46V100H0Z"/>
+    <path fill="#ffa778" d="M50 64Q85 68 49 74T61 84Q88 87 68 100H32Q75 92 44 86T47 73Q81 68 50 64"/>
+    <text x="5" y="10" font-size="6" font-weight="bold" letter-spacing="1" fill="white">${stations[i][3].toUpperCase()}</text>
+  </svg>`;
+}
+function mark(i, now=false) {
+  const tag = code => '<div class="mark '+code+'" aria-hidden="true">';
+  if (art==='none' || !power && now) return tag('')+'<span>'+(power || !now ? stations[i][1] : '–')+'</span></div>';
+  if (now && art==='song' && stations[i][2]) return tag('')+sleeve(i)+'</div>';
+  const wave = '<svg viewBox="0 0 100 100">'+[32,50,68].map(y =>
+    '<path d="M13 '+y+'q17 -24 37 0t37 0" fill="none" style="stroke:currentColor;stroke-width:8"/>').join('')+'</svg>';
+  return tag('abcdef'[i])+(i===0 ? wave : '<span>'+stations[i][1]+'</span>')+'</div>';
+}
+function renderList(){
+  const term = $('#filter').value.trim().toLowerCase();
+  const results = sources[source].filter(i=>stations[i][0].toLowerCase().includes(term));
+  $('#list').innerHTML = results.map(i=>{
+    const active = i===current && power;
+    return `<button data-id="${i}" class="station ${active?'selected':''}" aria-current="${active}" ${power?'':'disabled'}>
+      ${mark(i)}<div>${stations[i][0]}<small>${active ? (playing?'Playing':'Selected') : 'Preset '+(sources[source].indexOf(i)+1)}</small></div>
+      ${active && playing ? eq : ''}
+    </button>`;
+  }).join('') || '<p>No stations match your filter.</p><button id="clear">Clear filter</button>';
+}
+function render(){
+  const focus = document.activeElement;
+  const restore = focus.dataset.id && [focus.parentElement,focus.dataset.id];
+  const [name,,artist,title] = stations[current];
+  const status = power ? (playing ? 'Playing' : 'Stopped') : 'Standby';
+  const detail = playing ? [title,artist].filter(Boolean).join(' · ') : status;
+  $('.meta').innerHTML = mark(current,true)+`<div class="copy"><div class="status">${source} · ${status}</div>
+    <strong>${power?name:'Kitchen'}</strong><div class="sub">${power?detail:'Tap power to turn on'}</div></div>`;
+  $('#return').innerHTML = mark(current,true)+'<div class="copy">'+(power?name:'Kitchen')+'<small>'+detail+'</small></div>';
+  $('#power').ariaLabel = power ? 'Standby' : 'Turn on';
+  $('#power').setAttribute('aria-pressed',power);
+  all('.play').forEach(b=>{
+    b.innerHTML = icon(playing?'M5 5h14v14H5z':'M6 3l15 9-15 9z');
+    b.ariaLabel = playing?'Stop':'Play';
+  });
+  all('[data-art]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.art===art));
+  all('.sources button').forEach(b=>b.setAttribute('aria-pressed',b.textContent===source));
+  $('#directory .toolbar small').textContent = source;
+  $('.grid').innerHTML = sources[source].map((i,n)=>{
+    const active = i===current && power;
+    return `<button class="tile ${active?'selected':''}" data-id="${i}" aria-label="Preset ${n+1}, ${stations[i][0]}${active?', '+status:''}" aria-current="${active}">
+      ${mark(i)}<div><div class="number">${n+1} ${active && playing ? eq : ''}</div>${stations[i][0]}</div>
+    </button>`;
+  }).join('');
+  renderList();
+  all('.player button,.player input,.mini .play,.station,.tile,.sources button').forEach(b=>b.disabled=!power);
+  if (restore) restore[0].querySelector('[data-id="'+restore[1]+'"]')?.focus({preventScroll:true});
+}
+function show(id){
+  all('section').forEach(s=>s.classList.toggle('active',s.id===id));
+  $(id==='remote' ? '#power' : '#filter').focus();
+}
+function tune(i){
+  if (!power) return;
+  current=i;
+  playing=true;
+  render();
+}
+function step(delta){
+  const ids=sources[source];
+  tune(ids[(ids.indexOf(current)+delta+ids.length)%ids.length]);
+}
+$('#prev').onclick=()=>step(-1);
+$('#next').onclick=()=>step(1);
+$('#power').onclick=()=>{playing=power=!power;render()};
+$('#browse').onclick=()=>show('directory');
+$('#back').onclick=$('#return').onclick=()=>show('remote');
+$('#theme').onclick=()=>$('#theme').setAttribute('aria-pressed',document.body.classList.toggle('dark'));
+$('#filter').oninput=renderList;
+all('.play').forEach(b=>b.onclick=()=>{playing=!playing;render()});
+all('[data-art]').forEach(b=>b.onclick=()=>{art=b.dataset.art;render()});
+all('.sources button').forEach(b=>b.onclick=()=>{
+  if(source===b.textContent)return;
+  source=b.textContent;
+  $('#filter').value='';
+  tune(sources[source][0]);
+});
+$('main').onclick=e=>{
+  const item=e.target.closest('[data-id]');
+  if(item)tune(Number(item.dataset.id));
+  if(e.target.id==='clear'){$('#filter').value='';renderList();$('#filter').focus()}
+};
+const level=$('#level');
+function volume(){
+  $('#mute').ariaLabel=muted?'Unmute':'Mute';
+  $('#mute').innerHTML=icon('M11 4 5 9H2v6h3l6 5Z '+(muted?'M16 9l6 6m-6 0 6-6':'M15 8q4 4 0 8m3-11q7 7 0 14'));
+  level.style.opacity=muted?'.45':'1';
+  $('output').value=muted?'Off':level.value;
+}
+$('#mute').onclick=()=>{muted=!muted;volume()};
+$('#down').onclick=()=>{level.stepDown();volume()};
+$('#up').onclick=()=>{level.stepUp();muted=false;volume()};
+level.oninput=volume;
+volume();
+render();
+</script>
+</html>

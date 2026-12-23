@@ -27,7 +27,12 @@ object Discovery {
     suspend fun discover(context: Context, timeoutMs: Long = 3500): List<RadioDevice> {
         val hosts = search(context, searchTargets, timeoutMs).map { it.host }.distinct()
         return coroutineScope {
-            hosts.map { h -> async(Dispatchers.IO) { RadioDevice(h, friendlyName(h) ?: h) } }.awaitAll()
+            hosts.map { h ->
+                async(Dispatchers.IO) {
+                    val name = RadioRequests.run(h) { friendlyName(h) }
+                    RadioDevice(h, name ?: h)
+                }
+            }.awaitAll()
         }
     }
 
@@ -87,10 +92,15 @@ object Discovery {
         val conn = URL("http://$host/device").openConnection() as HttpURLConnection
         conn.connectTimeout = 2000
         conn.readTimeout = 3000
+        val start = System.nanoTime()
         try {
             val xml = conn.inputStream.bufferedReader().use { it.readText() }
+            DebugLog.d("discovery GET /device -> HTTP ${conn.responseCode} in ${(System.nanoTime() - start) / 1_000_000}ms")
             Regex("<friendlyName>(.*?)</friendlyName>", RegexOption.DOT_MATCHES_ALL)
                 .find(xml)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }
+        } catch (e: java.io.IOException) {
+            DebugLog.d("discovery GET /device -> ${e.javaClass.simpleName} in ${(System.nanoTime() - start) / 1_000_000}ms")
+            null
         } finally {
             conn.disconnect()
         }

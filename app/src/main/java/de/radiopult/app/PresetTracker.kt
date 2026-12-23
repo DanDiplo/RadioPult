@@ -7,33 +7,62 @@ package de.radiopult.app
  * eine unvollständige Liste oder gar keine. Deshalb gilt eine Liste erst als fertig, wenn sie
  * zweimal hintereinander gleich ankommt; bis dahin wird bei jeder Abfrage neu geladen.
  */
-class PresetTracker(private val maxAttempts: Int = 5) {
+class PresetTracker(private val maxAttempts: Int = 5, private val maxBusy: Int = 20) {
 
     private var mode: Int? = null
     private var candidate: List<Preset>? = null
     private var previous: List<Preset>? = null // Liste der vorigen Quelle
     private var attempts = 0
     private var done = false
+    private var waiting = false // the radio is still building the menu we asked for
+    private var busy = 0
+
+    /** The radio stayed busy for too long, so it is unknown whether there are favorites. */
+    var unread = false
+        private set
     private var rebuild = false // Liste im Radio vor dem nächsten Lesen neu aufbauen lassen
 
     /** Muss die Favoritenliste für [mode] (erneut) geladen werden? */
     fun needsLoad(mode: Int) = mode != this.mode || !done
 
     /** Noch keine brauchbare Liste für [mode]: dann die Liste im Radio neu aufbauen lassen. */
-    fun needsReset(mode: Int) = mode != this.mode || candidate == null || rebuild
+    fun needsReset(mode: Int) = !isWaiting(mode) && (mode != this.mode || candidate == null || rebuild)
+
+    /** The menu was already restarted for [mode]. Restarting it again would discard the radio's progress. */
+    fun isWaiting(mode: Int) = waiting && mode == this.mode
+
+    /** The radio is still preparing its menu. This is not a failed attempt, but does not go on forever. */
+    fun onBusy(mode: Int) {
+        switchTo(mode)
+        waiting = true
+        if (++busy >= maxBusy) {
+            waiting = false
+            done = true
+            unread = candidate == null
+        }
+    }
+
+    private fun switchTo(mode: Int) {
+        if (mode == this.mode) return
+        if (this.mode != null) previous = candidate
+        this.mode = mode
+        candidate = null
+        attempts = 0
+        done = false
+        waiting = false
+        busy = 0
+        unread = false
+    }
 
     /**
      * Ergebnis eines Ladeversuchs für [mode]; [loaded] ist null, wenn das Radio die Liste nicht geliefert hat.
      * Gibt die bisher beste Liste zurück oder null, wenn es für diese Quelle noch keine gibt.
      */
     fun onLoaded(mode: Int, loaded: List<Preset>?): List<Preset>? {
-        if (mode != this.mode) {
-            if (this.mode != null) previous = candidate
-            this.mode = mode
-            candidate = null
-            attempts = 0
-            done = false
-        }
+        switchTo(mode)
+        waiting = false
+        busy = 0
+        unread = false
         attempts++
         // noch die Favoriten der vorigen Quelle: das Radio hat noch nicht umgeschaltet
         val result = loaded?.takeUnless { candidate == null && it == previous && it.any { p -> !p.empty } }
@@ -57,7 +86,12 @@ class PresetTracker(private val maxAttempts: Int = 5) {
     fun invalidate(rebuild: Boolean = false) {
         attempts = 0
         done = false
-        if (rebuild) this.rebuild = true
+        busy = 0
+        unread = false
+        if (rebuild) {
+            this.rebuild = true
+            waiting = false
+        }
     }
 
     /** Neues Radio: alles vergessen. */
@@ -68,5 +102,8 @@ class PresetTracker(private val maxAttempts: Int = 5) {
         attempts = 0
         done = false
         rebuild = false
+        waiting = false
+        busy = 0
+        unread = false
     }
 }

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="appearance">Appearance</string>
+    <string name="colors">Colors</string>
+    <string name="system_colors">System colors</string>
+    <string name="ocean">Ocean</string>
+    <string name="classic">Classic orange</string>
+    <string name="brightness">Theme</string>
+    <string name="follow_system">Follow system</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="buffering">Buffering…</string>
+    <string name="stopped">Stopped</string>
+    <string name="volume_down">Volume down</string>
+    <string name="volume_up">Volume up</string>
+    <string name="filter_empty">No matches. Try a different filter.</string>
+    <string name="return_remote">Return to remote</string>
+    <string name="preset_busy">Updating favorites…</string>
+    <string name="logo_title">Station logo</string>
+    <string name="logo_choose">Choose an image</string>
+    <string name="logo_search">Find a logo online</string>
+    <string name="logo_remove">Remove logo</string>
+    <string name="logo_notice">Search tries up to three spellings of the name below on Radio Browser. Previews load from other websites. Only the image you choose is saved on this phone.</string>
+    <string name="logo_failed">Could not load the image. Try a smaller image (up to 5 MB).</string>
+    <string name="logo_empty">No logos found. Try another station name.</string>
+    <string name="logo_unavailable">Logo search unavailable. Try again later.</string>
+    <string name="logo_query">Public station name</string>
+    <string name="logo_local">Use an image from this phone or search for a logo. Your radio and presets will stay unchanged.</string>
+    <string name="broadcaster_logos">Logos from DAB broadcasters</string>
+    <string name="broadcaster_logos_hint">Load official logos for DAB stations directly from broadcasters in your country, currently the UK and Germany. The playing station is also identified by its broadcast ID through your DNS service (RadioDNS), if your radio reports it. That needs Android 10. Broadcasters can see your IP address.</string>
+    <string name="recent_messages">Recent texts from the station</string>
+    <string name="dab_station_id">DAB station ID</string>
+    <string name="dab_station_id_none">Not reported by this radio</string>
+    <string name="automatic_logos">Automatic station logos</string>
+    <string name="automatic_logos_hint">Look up missing logos by name for the DAB station list and for DAB and Internet radio favorites. This sends station names, and your country for DAB, to Radio Browser and loads images from other sites. Manual logos take priority.</string>
+    <string name="album_art">Automatic album artwork</string>
+    <string name="album_art_hint">Send the current artist and song title to MusicBrainz. This includes phone tracks without embedded art and works in the background while playback controls are active. Cover Art Archive and Internet Archive receive cover requests by ID. These services see your IP address. Album names stay on your phone. Covers are cached in memory only. Turning this off clears the cache.</string>
+    <string name="album_art_credit"><![CDATA[Metadata by <a href="https://musicbrainz.org/">MusicBrainz</a>. Images via <a href="https://coverartarchive.org/">Cover Art Archive</a>. Copyright remains with the respective rights holders.]]></string>
+    <string name="external_art">External artwork</string>
+    <string name="external_art_hint">Allow images from web addresses supplied by the radio. Image hosts can see your IP address. Saved logos and phone music work without this.</string>
+</resources>

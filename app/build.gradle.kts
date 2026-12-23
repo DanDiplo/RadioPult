@@ -14,8 +14,8 @@ android {
         targetSdk = 35
         // Raise both before tagging a release (tag V<versionName>, see README › Releases).
         // F-Droid builds from the tagged source and reads the version from here.
-        versionCode = 9
-        versionName = "1.7.1"
+        versionCode = 10
+        versionName = "1.8.0"
     }
 
     // Release signing comes from environment variables (set by CI from repository secrets).
@@ -81,6 +81,8 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     testImplementation("junit:junit:4.13.2")
+    // Use Android's org.json implementation instead of the JVM test stubs.
+    testImplementation("com.vaadin.external.google:android-json:0.0.20131108.vaadin1")
     // XML-Parser für die Tests der Antwortauswertung (auf dem Gerät liefert Android ihn mit)
     testImplementation("net.sf.kxml:kxml2:2.3.0")
 }
