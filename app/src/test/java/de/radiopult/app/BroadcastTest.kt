@@ -53,5 +53,10 @@ class BroadcastTest {
         assertNull(radio.copy(playing = false).currentSong())
         assertTrue(isBroadcast("dab"))
         assertFalse(isBroadcast("CD"))
+        for (id in listOf("IR", "ir", "AIRABLE_RADIO")) {
+            assertTrue(isInternetRadio(id) && isBroadcast(id))
+            assertEquals(R.string.browse_station_list, Mode(0, "Radio", id).listTitleRes)
+        }
+        for (id in listOf("AIRABLE_PODCASTS", "DAB", "FM", "", null)) assertFalse(isInternetRadio(id))
     }
 }

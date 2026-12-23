@@ -28,7 +28,7 @@ fun RadioUi.logoFor(slot: Preset): Artwork.Logo? {
         "name:${slot.name.trim().lowercase()}"
     }
     val key = "$host\u0000$modeKey\u0000$identity"
-    val station = isDab || mode?.id.equals("IR", ignoreCase = true)
+    val station = isDab || isInternetRadio(mode?.id)
     return Artwork.Logo(artworkId(key), slot.name.takeIf { station && publicName(it) }, isDab)
 }
 

@@ -21,6 +21,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.key
 import de.radiopult.app.Artwork
+import de.radiopult.app.isInternetRadio
 import de.radiopult.app.logoFor
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -91,7 +92,7 @@ fun FavoritesScreen(vm: RadioViewModel, onBack: () -> Unit) {
         ) {
             item {
                 NowPlayingHint(stationLabel(s, s.station))
-                if (s.mode?.id?.uppercase() in setOf("DAB", "DAB+", "IR")) {
+                if (s.isDab || isInternetRadio(s.mode?.id)) {
                     TextButton(onClick = { showAppearance = true }) { Text(stringResource(R.string.automatic_logos)) }
                 }
                 if (vm.changingPreset) {

@@ -33,4 +33,7 @@ data class Broadcast(
 
 internal val Song.line get() = "$artist – $title"
 
-internal fun isBroadcast(mode: String?) = mode?.uppercase() in setOf("DAB", "DAB+", "IR", "FM")
+/** Newer radios name the source after its station directory. Podcasts from there are a source of their own. */
+internal fun isInternetRadio(mode: String?) = mode?.uppercase() in setOf("IR", "AIRABLE_RADIO")
+
+internal fun isBroadcast(mode: String?) = isInternetRadio(mode) || mode?.uppercase() in setOf("DAB", "DAB+", "FM")

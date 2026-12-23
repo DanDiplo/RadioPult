@@ -52,9 +52,9 @@ data class Mode(val key: Int, val label: String, val id: String = "") {
     /** Überschrift der Liste dieser Quelle; null, wenn der Name der Quelle passt. */
     @get:StringRes
     val listTitleRes: Int?
-        get() = when (id.uppercase()) {
-            "IR", "DAB" -> R.string.browse_station_list
-            "CD" -> R.string.browse_track_list
+        get() = when {
+            isInternetRadio(id) || id.equals("DAB", ignoreCase = true) -> R.string.browse_station_list
+            id.equals("CD", ignoreCase = true) -> R.string.browse_track_list
             else -> null
         }
 }
@@ -1177,7 +1177,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
         ui = ui.copy(presets = ui.presets.map { if (it.key == slot.key) it.copy(name = n, url = u) else it })
         val type = slot.type.ifEmpty {
             when {
-                ui.mode?.id.equals("IR", ignoreCase = true) -> "AirableRadio"
+                isInternetRadio(ui.mode?.id) -> "AirableRadio"
                 ui.mode?.id?.contains("PODCAST", ignoreCase = true) == true -> "Podcasts"
                 else -> ""
             }
@@ -1425,7 +1425,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
         browse = BrowseUi(loading = true)
         c.set(Nodes.NAV_STATE, "0") // setzt die Position auf die oberste Ebene zurück
         c.set(Nodes.NAV_STATE, "1")
-        showNavList(c, emptyList(), if (ui.mode?.id.equals("IR", true)) emptyList() else null)
+        showNavList(c, emptyList(), if (isInternetRadio(ui.mode?.id)) emptyList() else null)
     }
 
     fun openItem(item: NavItem) {

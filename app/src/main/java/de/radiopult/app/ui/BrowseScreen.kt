@@ -55,6 +55,7 @@ import de.radiopult.app.currentSong
 import de.radiopult.app.dabLogo
 import de.radiopult.app.isBroadcast
 import de.radiopult.app.isFilterPage
+import de.radiopult.app.isInternetRadio
 import de.radiopult.app.line
 import de.radiopult.app.logoFor
 import de.radiopult.app.stationMatchKey
@@ -114,7 +115,7 @@ fun BrowseScreen(vm: RadioViewModel, onBack: () -> Unit) {
     val canBrowse = !vm.changingPreset && !s.reconnecting
     val mode = s.mode
     val isDab = mode?.id.equals("DAB", ignoreCase = true)
-    val isStationList = isDab || mode?.id.equals("IR", ignoreCase = true)
+    val isStationList = isDab || isInternetRadio(mode?.id)
     val isCd = mode?.id.equals("CD", ignoreCase = true)
     var filter by rememberSaveable { mutableStateOf("") }
     var filtering by rememberSaveable { mutableStateOf(false) }
