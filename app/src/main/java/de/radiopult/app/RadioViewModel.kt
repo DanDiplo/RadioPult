@@ -1127,7 +1127,8 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
     fun storePreset(slot: Preset) {
         if (!usable(slot)) return
         presetCommand(str(R.string.notice_station_stored, slot.key + 1)) {
-            it.set(Nodes.ADD_PRESET, slot.key.toString()) && presetStored(it)
+            val name = it.get(Nodes.INFO_NAME).orEmpty()
+            it.set(Nodes.ADD_PRESET, slot.key.toString()) && presetStored(it, slot, name)
         }
     }
 
@@ -1139,10 +1140,30 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
         return false
     }
 
-    /** Neuere Radios melden, ob das Speichern geklappt hat (0 = gespeichert, 1 = nicht). */
-    private suspend fun presetStored(c: FsApiClient): Boolean {
+    /**
+     * Neuere Radios melden, ob das Speichern geklappt hat (0 = gespeichert, 1 = nicht).
+     * Some report success for a station they did not save, so also look at the slot.
+     */
+    private suspend fun presetStored(c: FsApiClient, slot: Preset, name: String): Boolean {
         delay(300)
-        return c.get(Nodes.ADD_PRESET_STATUS)?.trim() != "1"
+        if (c.get(Nodes.ADD_PRESET_STATUS)?.trim() == "1") return false
+        var seen = false
+        repeat(4) { attempt ->
+            if (attempt > 0) delay(700)
+            c.set(Nodes.NAV_STATE, "1")
+            val list = try {
+                c.list(Nodes.PRESETS, strict = true)
+            } catch (ignored: IOException) {
+                return@repeat
+            }
+            seen = true
+            val now = list.firstOrNull { it.key == slot.key } ?: return@repeat
+            if (savedTo(slot, Preset(now.key, now.text("name"), now.text("type"), now.text("url")), name)) return true
+        }
+        DebugLog.d("favorite key=${slot.key} not confirmed, list readable=$seen")
+        // Without a readable list the status is all there is
+        if (seen) throw FsApiException(R.string.error_favorite_unconfirmed, slot.key + 1)
+        return true
     }
 
     /**
@@ -1254,23 +1275,21 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
                 awaitStation(it, item.name, before) &&
                 it.get(Nodes.MODE)?.trim()?.toIntOrNull() == mode &&
                 it.set(Nodes.ADD_PRESET, slot.key.toString()) &&
-                presetStored(it)
+                presetStored(it, slot, item.name)
         }
     }
 
-    /** Wartet, bis das Radio den gewählten Sender spielt; false, wenn es nicht umschaltet. */
-    private suspend fun awaitStation(c: FsApiClient, name: String, before: String, maxMs: Long = 10_000): Boolean {
-        val end = System.currentTimeMillis() + maxMs
-        while (System.currentTimeMillis() < end) {
-            val now = c.get(Nodes.INFO_NAME)?.trim().orEmpty()
-            // der angezeigte Name weicht manchmal leicht vom Listeneintrag ab – dann zählt der Wechsel
-            if (now.equals(name, ignoreCase = true) || (now.isNotEmpty() && now != before)) {
-                delay(500) // kurz warten, bis der Sender wirklich läuft
-                return true
-            }
+    /** Wait until the radio really plays the chosen station; false if it does not start. */
+    private suspend fun awaitStation(c: FsApiClient, name: String, before: String, maxMs: Long = 20_000): Boolean {
+        val start = SystemClock.elapsedRealtime()
+        val station = StationStart(name, before)
+        while (true) {
+            val v = c.getAll(listOf(Nodes.INFO_NAME, Nodes.PLAY_STATUS))
+            val elapsed = SystemClock.elapsedRealtime() - start
+            if (station.ready(elapsed, v[Nodes.INFO_NAME]?.trim().orEmpty(), v[Nodes.PLAY_STATUS]?.trim()?.toIntOrNull())) return true
+            if (elapsed >= maxMs) return false
             delay(400)
         }
-        return false
     }
 
     private fun presetCommand(
@@ -1342,7 +1361,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (!ready) {
             DebugLog.d("nav.status=${last?.trim()} not ready after ${SystemClock.elapsedRealtime() - start}ms")
-            throw if (menuFailed(last)) FsApiException(R.string.error_list_load) else MenuBusyException()
+            throw if (menuFailed(last)) FsApiException(R.string.error_nav_failed) else MenuBusyException()
         }
     }
 

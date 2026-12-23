@@ -331,7 +331,8 @@ fun BrowseScreen(vm: RadioViewModel, onBack: () -> Unit) {
 @Composable
 private fun ListProgress(b: BrowseUi, enabled: Boolean, onMore: () -> Unit) {
     val count = b.items.size
-    val total = b.reportedTotal
+    // Rows without a name are not shown, so do not count them as missing
+    val total = b.reportedTotal?.let { it - (b.receivedCount - count) }
     val label = when {
         b.stuck && total != null -> stringResource(R.string.list_stuck_total, count, total)
         b.stuck -> stringResource(R.string.list_stuck, count)

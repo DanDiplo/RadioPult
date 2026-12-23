@@ -151,6 +151,8 @@
     <string name="error_change_rejected">The radio rejected the change.</string>
     <string name="error_list_load">The list could not be loaded</string>
     <string name="error_nav_busy">The radio is still preparing the list. Try again later.</string>
+    <string name="error_nav_failed">The radio couldn\'t open this list. It may be empty or need an account with the online service.</string>
+    <string name="error_favorite_unconfirmed">Slot %1$d hasn\'t changed on the radio. Wait until the station plays, then try again.</string>
     <string name="error_nav_unchanged">The radio didn\'t confirm the folder change. Reload to start at the top of the list.</string>
     <string name="error_cannot_open">“%1$s” can\'t be opened.</string>
     <string name="notice_playing">Playing “%1$s”</string>
