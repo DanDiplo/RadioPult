@@ -18,6 +18,7 @@ import android.media.session.PlaybackState
 import android.os.Build
 import android.os.IBinder
 import android.os.SystemClock
+import de.radiopult.app.fsapi.DebugLog
 import de.radiopult.app.fsapi.FsApiClient
 import de.radiopult.app.fsapi.Nodes
 import de.radiopult.app.fsapi.PlayCaps
@@ -76,6 +77,7 @@ class RadioService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        DebugLog.start(applicationContext)
         instance = this
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, getString(R.string.notification_channel), NotificationManager.IMPORTANCE_LOW).apply {
@@ -159,7 +161,7 @@ class RadioService : Service() {
 
     private suspend fun read() {
         val t = target() ?: return
-        val c = client?.takeIf { it.host == t.host } ?: FsApiClient(t.host, t.pin).also {
+        val c = client?.takeIf { it.host == t.host } ?: FsApiClient(t.host, t.pin, "media").also {
             client = it
             state = State()
             failedReads = 0
@@ -325,7 +327,7 @@ class RadioService : Service() {
 
     private fun radioCommand(block: suspend (FsApiClient) -> Unit) {
         val t = target() ?: return
-        val c = client?.takeIf { it.host == t.host } ?: FsApiClient(t.host, t.pin).also { client = it }
+        val c = client?.takeIf { it.host == t.host } ?: FsApiClient(t.host, t.pin, "media").also { client = it }
         scope.launch {
             runCatching { block(c) }
             delay(500)

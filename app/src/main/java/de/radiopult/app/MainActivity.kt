@@ -7,6 +7,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import de.radiopult.app.fsapi.DebugLog
 import de.radiopult.app.setup.SetupViewModel
 import de.radiopult.app.ui.DevicesScreen
 import de.radiopult.app.ui.RadioPultTheme
@@ -20,6 +21,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        DebugLog.start(applicationContext)
         enableEdgeToEdge()
         setContent {
             RadioPultTheme {

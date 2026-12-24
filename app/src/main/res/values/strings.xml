@@ -212,7 +212,9 @@
     <string name="media_notification">Controls in notification</string>
     <string name="media_notification_hint">Play, skip and volume from the notification and lock screen, also while the app is closed.</string>
     <string name="share_debug_log">Share diagnostic log</string>
-    <string name="share_debug_log_hint">The latest requests to the radio, for bug reports. Without PIN or passwords.</string>
+    <string name="share_debug_log_hint">The last 24 hours, for bug reports. Without PIN or passwords. Stays on this phone until you share it.</string>
+    <string name="clear_debug_log">Clear diagnostic log</string>
+    <string name="clear_debug_log_text">This removes the log saved on this phone. It can\'t be restored.</string>
     <!-- Wiedergabe -->
     <string name="shuffle_on">Shuffle on</string>
     <string name="shuffle_off">Shuffle off</string>

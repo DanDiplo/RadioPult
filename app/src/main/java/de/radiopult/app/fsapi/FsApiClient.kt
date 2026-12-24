@@ -245,6 +245,9 @@ const val LOG_TAG = "RadioPult"
 /** Werte dieser Knoten (Passwörter, WLAN-Name, Formulardaten) kommen nicht ins Log. */
 private val SECRET_NODES = Regex("passphrase|setssid|formdata|encformdata", RegexOption.IGNORE_CASE)
 
+/** Single requests this slow are saved in the log, even routine ones. */
+private const val SLOW_MS = 1000L
+
 /** Höchstens so viele Knoten je GET_MULTIPLE – lange Anfragen mögen manche Radios nicht. */
 private const val MULTIPLE_MAX = 10
 
@@ -259,7 +262,7 @@ internal fun pageLimit(node: String) = if (node == Nodes.NAV_LIST) 4 else 20
  * Jede Anfrage trägt die PIN mit, damit keine Sitzung nötig ist
  * (eine Sitzung würde andere Apps am selben Radio abmelden).
  */
-class FsApiClient(val host: String, private val pin: String) {
+class FsApiClient(val host: String, private val pin: String, private val source: String = "app") {
 
     private val base = "http://$host/fsapi"
 
@@ -287,7 +290,7 @@ class FsApiClient(val host: String, private val pin: String) {
                 val byNode = responses.mapNotNull { r -> r.node?.let { it to r } }.toMap()
                 if (byNode.isEmpty()) {
                     if (!batch.failed()) throw IOException("Combined read failed")
-                    DebugLog.d("GET_MULTIPLE unavailable, switching to individual reads")
+                    DebugLog.d("$source GET_MULTIPLE unavailable, switching to individual reads")
                     break
                 }
                 batch.succeeded()
@@ -341,21 +344,33 @@ class FsApiClient(val host: String, private val pin: String) {
             conn.connectTimeout = 3000
             conn.readTimeout = 6000
             conn.closeAfterReply()
-            val logged = "$op$path$query" + if (SECRET_NODES.containsMatchIn(path)) "&value=…" else extra
+            val logged = "$source $op$path$query" + if (SECRET_NODES.containsMatchIn(path)) "&value=…" else extra
+            val start = System.nanoTime()
+            fun elapsed() = (System.nanoTime() - start) / 1_000_000
+            var stage = "waiting for HTTP"
             try {
                 val code = conn.responseCode
+                stage = "HTTP $code after ${elapsed()}ms"
                 val result = when {
                     code == 200 -> conn.inputStream.use { parse(it) }
                     code == 403 -> throw WrongPinException()
                     code == 404 || (op == "GET_MULTIPLE" && batchUnsupported(code)) -> emptyList()
                     else -> throw RadioHttpException(code)
                 }
-                DebugLog.d("$logged -> HTTP $code ${result.joinToString { it.status }}")
+                val count = if (op == "LIST_GET_NEXT") {
+                    val page = result.firstOrNull()
+                    " items=${page?.items?.size ?: 0} last=${page?.items?.lastOrNull()?.key} listend=${page?.listEnd}"
+                } else ""
+                val ms = elapsed()
+                val routine = op.startsWith("GET") && ms < SLOW_MS && result.all { it.status == "FS_OK" || it.status == "FS_NODE_DOES_NOT_EXIST" }
+                DebugLog.answered(host, "$logged -> $stage, ${ms}ms total ${result.joinToString { it.status }}$count", ms, routine)
                 result
             } catch (e: IOException) {
                 // Exception messages can contain the full URL, including the PIN and form data.
                 val reason = if (e.cause is XmlPullParserException) "Invalid XML" else e.javaClass.simpleName
-                DebugLog.d("$logged -> $reason")
+                val line = "$logged -> $stage, $reason at ${elapsed()}ms"
+                // A wrong PIN or an HTTP error is still an answer
+                if (e is FsApiException) DebugLog.d(line) else DebugLog.failed(host, line)
                 throw e
             } finally {
                 conn.disconnect()

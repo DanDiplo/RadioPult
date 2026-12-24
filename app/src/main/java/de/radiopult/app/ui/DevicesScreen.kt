@@ -17,14 +17,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Lan
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -52,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -66,6 +71,8 @@ import de.radiopult.app.fsapi.RadioDevice
 fun DevicesScreen(vm: RadioViewModel, onSetup: () -> Unit) {
     var pinFor by remember { mutableStateOf<RadioDevice?>(null) }
     var manual by rememberSaveable { mutableStateOf(false) }
+    var clearLog by rememberSaveable { mutableStateOf(false) }
+    if (clearLog) ClearLogDialog { clearLog = false }
 
     /** Mit gespeicherter PIN direkt verbinden; nur beim ersten Mal oder wenn es nicht klappt nach der PIN fragen. */
     fun open(device: RadioDevice) {
@@ -177,6 +184,12 @@ fun DevicesScreen(vm: RadioViewModel, onSetup: () -> Unit) {
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.connect_by_ip))
                     }
+                    ShareLogButton()
+                    TextButton(onClick = { clearLog = true }) {
+                        Icon(Icons.Outlined.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.clear_debug_log))
+                    }
                 }
             }
         }
@@ -210,9 +223,19 @@ fun DevicesScreen(vm: RadioViewModel, onSetup: () -> Unit) {
 }
 
 @Composable
+private fun ShareLogButton() {
+    val context = LocalContext.current
+    TextButton(onClick = { shareDebugLog(context) }) {
+        Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(stringResource(R.string.share_debug_log))
+    }
+}
+
+@Composable
 private fun EmptyDevices(modifier: Modifier, onScan: () -> Unit, onManual: () -> Unit) {
     Column(
-        modifier.fillMaxSize().padding(32.dp),
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -238,6 +261,7 @@ private fun EmptyDevices(modifier: Modifier, onScan: () -> Unit, onManual: () ->
             Text(stringResource(R.string.search_again))
         }
         TextButton(onClick = onManual) { Text(stringResource(R.string.connect_by_ip)) }
+        ShareLogButton()
     }
 }
 
@@ -286,7 +310,7 @@ private fun PinDialog(
         onDismissRequest = { if (!connecting) onDismiss() },
         title = { Text(device.name) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(
                     value = pin,
                     onValueChange = { pin = it.filter(Char::isDigit).take(8) },
@@ -298,6 +322,7 @@ private fun PinDialog(
                 if (error != null) {
                     Spacer(Modifier.height(8.dp))
                     Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    ShareLogButton()
                 }
             }
         },

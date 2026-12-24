@@ -412,6 +412,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
     private var presetJob: Job? = null
     private var visible = false
     private val presetTracker = PresetTracker()
+    private var loggedPlayer: String? = null
     private var browseJob: Job? = null
     private val previews = DirectoryPreviews(SystemClock::elapsedRealtime)
     var browsePreview by mutableStateOf<BrowseUi?>(null)
@@ -566,6 +567,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
         settingCommands.reset()
         presetTracker.reset()
         failedReads = 0
+        loggedPlayer = null
         browseNumber++
         contextNumber++
         ui = RadioUi()
@@ -618,11 +620,13 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onVisible() {
         visible = true
+        DebugLog.d("app visible")
         if (client != null) startPolling()
     }
 
     fun onHidden() {
         visible = false
+        DebugLog.d("app hidden")
         RadioService.setAppPolling(null)
         pollJob?.cancel()
         pollJob = null
@@ -653,6 +657,9 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
         val steps = c.get(Nodes.VOLUME_STEPS)?.trim()?.toIntOrNull() ?: 33
         val modes = try {
             c.list(Nodes.VALID_MODES)
+                .also { all ->
+                    DebugLog.d("sources: " + all.joinToString { "${it.key}=${it.fields["id"]?.trim()}" + if (it.fields["selectable"]?.trim() == "0") " (hidden)" else "" })
+                }
                 .filter { it.fields["selectable"]?.trim() != "0" }
                 .map { item ->
                     val label = item.fields["label"]?.trim().orEmpty()
@@ -709,6 +716,13 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
             ?: if (ui.modeKey == mode) ui.presets else emptyList()
     }
 
+    /** The radio may behave differently without a station, so the log notes each change. */
+    private fun logPlayer(state: String) {
+        if (state == loggedPlayer) return
+        loggedPlayer = state
+        DebugLog.d("player $state")
+    }
+
     private suspend fun refresh() {
         val c = client ?: return
         val start = commands.version
@@ -729,6 +743,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
             if (!power) {
                 failedReads = 0
                 ui = ui.copy(connected = true, reconnecting = false, error = null, power = false)
+                logPlayer("standby")
                 return
             }
             if (ui.modes.isEmpty()) {
@@ -771,6 +786,8 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
             fun long(node: String) = v[node]?.trim()?.toLongOrNull()
             val status = int(Nodes.PLAY_STATUS)
             val navCaps = long(Nodes.NAV_CAPS)
+            val station = v[Nodes.INFO_NAME]?.trim().orEmpty()
+            val modeId = ui.modes.firstOrNull { it.key == mode }?.id
 
             if (stale()) {
                 // The tracker may already have accepted a list the UI will never see.
@@ -789,7 +806,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
                 presetsUnread = presetTracker.unread,
                 volume = int(Nodes.VOLUME) ?: ui.volume,
                 muted = v[Nodes.MUTE]?.trim() == "1",
-                station = v[Nodes.INFO_NAME]?.trim().orEmpty(),
+                station = station,
                 text = v[Nodes.INFO_TEXT]?.trim().orEmpty(),
                 artist = v[Nodes.INFO_ARTIST]?.trim().orEmpty(),
                 // 1 = Puffern, 2 = Spielt, 4 = Puffern nach Unterbrechung
@@ -808,6 +825,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
                 frequency = int(Nodes.FREQUENCY)?.takeIf { it > 0 },
                 currentPreset = int(Nodes.CURRENT_PRESET),
             )
+            logPlayer("source=$modeId station=${if (station.isEmpty()) "none" else "loaded"} status=$status")
         } catch (e: IOException) {
             currentCoroutineContext().ensureActive()
             if (stale()) return

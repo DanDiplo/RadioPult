@@ -58,19 +58,23 @@ Not included (compared to UNDOK): alarms, firmware updates, Spotify Connect and 
 
 If something doesn't work with your radio, please [open an issue](https://github.com/CSchoch/RadioPult/issues) with the radio's model name and attach a diagnostic log:
 
-1. Connect to the radio and do what goes wrong (for example delete a favorite or open a list).
-2. Without closing the app, open *Settings › Share diagnostic log*.
+1. Reproduce the issue, for example by trying to connect or opening a folder.
+2. Within a day, tap *Share diagnostic log* on the device list, in the PIN dialog after an error, or in *Settings*. This works even if the radio is unreachable or you had to force-stop the app.
 3. Choose where to send it, for example e-mail, a messenger or Save to Drive, and attach the text to the issue.
 
 The log shows what the app asked the radio and what the radio answered, so the problem can be found without a USB cable or developer tools. It holds:
 
 - the RadioPult version, the Android version and the phone model, and the radio's model and firmware version
-- the last 600 requests to the radio, each with the time, the command and the radio's answer (OK, error or no answer); also the favorites list each time the app reads it from the radio
-- names the app sends or reads, such as station, favorite and list entry names, or a new name for the radio
+- up to 600 recent log entries, including request times, commands, response times, errors and the number of items returned per page. Requests from the media service are marked `media`.
+- a condensed copy of the last 24 hours: commands, slow answers, errors and the requests just before an error, plus a summary of routine requests once a minute
+- folder depth when available and whether the radio returned the same list again. If the folder change cannot be confirmed after a second read, use **Reload** to return to the top.
+- names the app sends or reads, such as favorites and a new name for the radio
 
-It does **not** contain the PIN, Wi-Fi passwords or the data of sign-in forms. The log is only kept in memory while the app is running: it is not saved, not sent anywhere by itself, and starts empty the next time the app starts. Nothing leaves the phone until you share it.
+It does **not** contain the PIN, the Wi-Fi name and password you enter during setup, or the data of sign-in forms. The full entries are only kept in memory. The condensed copy is saved on the phone (up to about 150 KB) so that it survives a force stop. It is left out of backups, and entries older than 24 hours are removed when the app starts. To remove everything at once, tap *Clear diagnostic log*. Nothing leaves the phone until you share it.
 
 Developers can see the same lines live with `adb logcat -s RadioPult`.
+
+If all remote apps lose contact, share the log the same day. On Windows, run [Test-RadioConnection.ps1](tools/Test-RadioConnection.ps1) with `-Address` followed by the radio's IPv4 address before restarting the radio and again afterwards. It checks ping, discovery and the radio's web server once, without a PIN.
 
 ## Building the app
 
@@ -88,7 +92,7 @@ Developers can see the same lines live with `adb logcat -s RadioPult`.
 - Code: `app/src/main/java/de/radiopult/app/`
   - `fsapi/FsApiClient.kt`: interface to the radio
   - `fsapi/Discovery.kt`: finding radios
-  - `fsapi/DebugLog.kt`: the latest requests to the radio for the diagnostic log (without PIN, passwords or form data)
+  - `fsapi/DebugLog.kt`: the diagnostic log (without PIN, passwords or form data); `fsapi/LogHistory.kt` condenses and saves it
   - `fsapi/RadioSetup.kt`: first-time setup (Wi-Fi scan, password encryption)
   - `setup/`: setup Wi-Fi and the setup flow
   - `RadioViewModel.kt`: state and commands
@@ -186,19 +190,23 @@ Funktioniert etwas nicht mit deinem Radio? Bitte [ein Issue anlegen](https://git
 
 Funktioniert etwas mit deinem Radio nicht, hilft ein Diagnoseprotokoll beim Issue sehr:
 
-1. Mit dem Radio verbinden und das tun, was schiefgeht (z. B. einen Favoriten löschen oder eine Liste öffnen).
-2. Ohne die App zu schließen *Einstellungen › Diagnoseprotokoll teilen* öffnen.
+1. Den Fehler nachstellen, z. B. beim Verbindungsversuch oder beim Öffnen eines Ordners.
+2. Innerhalb eines Tages auf *Diagnoseprotokoll teilen* tippen. Das geht in der Geräteliste, nach einem Fehler im PIN-Dialog oder in den *Einstellungen*, auch wenn das Radio nicht erreichbar ist oder du die App zwangsweise beenden musstest.
 3. Auswählen, wohin es gehen soll, z. B. Mail, Messenger oder in Drive speichern, und den Text an das Issue anhängen.
 
 Das Protokoll zeigt, was die App das Radio gefragt und was das Radio geantwortet hat. So lässt sich der Fehler finden, ohne USB-Kabel oder Entwicklerwerkzeuge. Es enthält:
 
 - die Version von RadioPult, die Android-Version und das Handymodell, dazu Modell und Firmware-Version des Radios
-- die letzten 600 Anfragen an das Radio, jeweils mit Uhrzeit, Befehl und Antwort des Radios (OK, Fehler oder keine Antwort); außerdem die Favoritenliste, jedes Mal wenn die App sie vom Radio liest
-- Namen, die die App sendet oder liest, z. B. Sender-, Favoriten- und Listennamen oder einen neuen Namen für das Radio
+- bis zu 600 aktuelle Protokolleinträge mit Uhrzeit, Befehl, Antwortzeit, Fehlern und Anzahl der Einträge pro Listenseite. Anfragen des Mediendienstes sind mit `media` gekennzeichnet.
+- eine gekürzte Kopie der letzten 24 Stunden: Befehle, langsame Antworten, Fehler und die Anfragen kurz vor einem Fehler, dazu jede Minute eine Zusammenfassung der regelmäßigen Anfragen
+- die Ordnertiefe, sofern verfügbar, und ob das Radio dieselbe Liste erneut geliefert hat. Wenn sich der Ordnerwechsel auch beim zweiten Lesen nicht bestätigen lässt, gelangst du mit **Neu laden** zurück zur obersten Ebene.
+- Namen, die die App sendet oder liest, z. B. Favoritennamen oder einen neuen Namen für das Radio
 
-Es enthält **nicht** die PIN, WLAN-Passwörter oder die Daten von Anmeldeformularen. Das Protokoll liegt nur im Speicher, solange die App läuft: Es wird nicht gespeichert, nicht von selbst verschickt und ist beim nächsten Start der App wieder leer. Es verlässt das Handy erst, wenn du es teilst.
+Es enthält **nicht** die PIN, den bei der Einrichtung eingegebenen WLAN-Namen samt Passwort oder die Daten von Anmeldeformularen. Die vollständigen Einträge liegen nur im Speicher. Die gekürzte Kopie wird auf dem Handy gespeichert (bis etwa 150 KB), damit sie ein erzwungenes Beenden übersteht. Sie ist von Backups ausgenommen, und Einträge, die älter als 24 Stunden sind, werden beim Start der App entfernt. Mit *Diagnoseprotokoll löschen* entfernst du alles sofort. Das Protokoll verlässt das Handy erst, wenn du es teilst.
 
 Entwickler sehen dieselben Zeilen live mit `adb logcat -s RadioPult`.
+
+Wenn alle Fernbedienungs-Apps die Verbindung verlieren, teile das Protokoll noch am selben Tag. Unter Windows kannst du [Test-RadioConnection.ps1](tools/Test-RadioConnection.ps1) mit `-Address` und der IPv4-Adresse des Radios vor und nach dem Neustart des Radios ausführen. Das Skript prüft einmalig und ohne PIN, ob das Radio auf Ping, Gerätesuche und Webanfragen antwortet.
 
 ### So baust du die App
 
@@ -226,7 +234,7 @@ Entwickler sehen dieselben Zeilen live mit `adb logcat -s RadioPult`.
 - Code: `app/src/main/java/de/radiopult/app/`
   - `fsapi/FsApiClient.kt` – Schnittstelle zum Radio
   - `fsapi/Discovery.kt` – Gerätesuche
-  - `fsapi/DebugLog.kt` – die letzten Anfragen ans Radio für das Diagnoseprotokoll (ohne PIN, Passwörter und Formulardaten)
+  - `fsapi/DebugLog.kt` – das Diagnoseprotokoll (ohne PIN, Passwörter und Formulardaten); `fsapi/LogHistory.kt` kürzt und speichert es
   - `fsapi/RadioSetup.kt` – Ersteinrichtung (WLAN-Suche, Passwort-Verschlüsselung)
   - `setup/` – Setup-WLAN und Ablauf der Einrichtung
   - `RadioViewModel.kt` – Zustand und Befehle

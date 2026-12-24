@@ -93,10 +93,15 @@ object Discovery {
         conn.connectTimeout = 2000
         conn.readTimeout = 3000
         conn.closeAfterReply()
+        val start = System.nanoTime()
         try {
             val xml = conn.inputStream.bufferedReader().use { it.readText() }
+            DebugLog.d("discovery GET /device -> HTTP ${conn.responseCode} in ${(System.nanoTime() - start) / 1_000_000}ms")
             Regex("<friendlyName>(.*?)</friendlyName>", RegexOption.DOT_MATCHES_ALL)
                 .find(xml)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }
+        } catch (e: java.io.IOException) {
+            DebugLog.d("discovery GET /device -> ${e.javaClass.simpleName} in ${(System.nanoTime() - start) / 1_000_000}ms")
+            null
         } finally {
             conn.disconnect()
         }
