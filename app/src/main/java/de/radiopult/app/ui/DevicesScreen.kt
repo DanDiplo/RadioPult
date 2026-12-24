@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Lan
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -70,6 +71,8 @@ import de.radiopult.app.fsapi.RadioDevice
 @Composable
 fun DevicesScreen(vm: RadioViewModel, onSetup: () -> Unit) {
     var pinFor by remember { mutableStateOf<RadioDevice?>(null) }
+    var appearance by rememberSaveable { mutableStateOf(false) }
+    if (appearance) AppearanceDialog(vm.appearance) { appearance = false }
     var manual by rememberSaveable { mutableStateOf(false) }
     var clearLog by rememberSaveable { mutableStateOf(false) }
     if (clearLog) ClearLogDialog { clearLog = false }
@@ -91,6 +94,9 @@ fun DevicesScreen(vm: RadioViewModel, onSetup: () -> Unit) {
             TopAppBar(
                 title = { Text("RadioPult") },
                 actions = {
+                    IconButton(onClick = { appearance = true }) {
+                        Icon(Icons.Outlined.Palette, contentDescription = stringResource(R.string.appearance))
+                    }
                     IconButton(onClick = vm::scan, enabled = !vm.scanning) {
                         Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.search_again))
                     }

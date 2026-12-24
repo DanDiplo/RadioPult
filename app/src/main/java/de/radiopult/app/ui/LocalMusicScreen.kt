@@ -226,12 +226,15 @@ private fun LibraryRow(
         modifier = Modifier.fillMaxWidth().clip(shape).clickable(onClick = onClick),
     ) {
         Row(Modifier.heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, contentDescription = null, tint = if (highlighted) cs.primary else cs.onSurfaceVariant)
+            Icon(icon, contentDescription = null, tint = if (highlighted) cs.onPrimaryContainer else cs.onSurfaceVariant)
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (subtitle.isNotEmpty()) {
-                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        subtitle, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = if (highlighted) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                    )
                 }
             }
             if (chevron) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = cs.onSurfaceVariant)

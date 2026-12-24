@@ -348,6 +348,8 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("radiopult", Context.MODE_PRIVATE)
     private val pins = PinStore(app)
 
+    val appearance = Appearance(app)
+
     var devices by mutableStateOf<List<RadioDevice>>(emptyList())
         private set
     var scanning by mutableStateOf(false)

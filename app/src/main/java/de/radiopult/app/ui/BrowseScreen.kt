@@ -49,10 +49,12 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.material.icons.outlined.Radio
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.material3.AlertDialog
 import de.radiopult.app.BrowseUi
+import de.radiopult.app.isFilterPage
+import de.radiopult.app.isInternetRadio
+import de.radiopult.app.stationsEntry
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
@@ -99,9 +101,6 @@ import de.radiopult.app.Preset
 import de.radiopult.app.R
 import de.radiopult.app.RadioUi
 import de.radiopult.app.RadioViewModel
-import de.radiopult.app.isFilterPage
-import de.radiopult.app.isInternetRadio
-import de.radiopult.app.stationsEntry
 import java.text.DateFormat
 import java.util.Date
 
@@ -146,13 +145,14 @@ fun BrowseScreen(vm: RadioViewModel, onBack: () -> Unit) {
     val filters = remember(b.items) { isFilterPage(b.items) }
     val results = remember(b.items) { if (filters) stationsEntry(b.items) else null }
     val presets = remember(s.presets) { s.validPresets() }
+    val favorites = remember(presets) { presets.filterNot { it.empty }.map { it.name.lowercase() }.toSet() }
 
     SubScreen(
         vm,
         mode?.listTitle() ?: stringResource(R.string.browse_list),
         onBack = goBack,
         actions = {
-            if (b.items.size > 10) {
+            if (b.items.isNotEmpty()) {
                 IconButton(onClick = {
                     filtering = !filtering
                     if (!filtering) filter = ""
@@ -167,7 +167,7 @@ fun BrowseScreen(vm: RadioViewModel, onBack: () -> Unit) {
                 Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.reload))
             }
         },
-        bottomBar = { if (s.station.isNotEmpty()) MiniPlayer(s, onPlayStop = vm::playStop) },
+        bottomBar = { if (s.station.isNotEmpty()) MiniPlayer(s, onPlayStop = vm::playStop, onRemote = onBack) },
     ) { pad ->
         Column(Modifier.fillMaxSize().padding(pad)) {
             if ((b.loading && !b.loadingMore) || vm.changingPreset) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -186,6 +186,8 @@ fun BrowseScreen(vm: RadioViewModel, onBack: () -> Unit) {
                 ListProgress(b)
             }
             if (filtering) {
+                val focus = remember { FocusRequester() }
+                LaunchedEffect(Unit) { focus.requestFocus() }
                 OutlinedTextField(
                     value = filter,
                     onValueChange = { filter = it },
@@ -196,7 +198,7 @@ fun BrowseScreen(vm: RadioViewModel, onBack: () -> Unit) {
                             IconButton(onClick = { filter = "" }) { Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.clear)) }
                         }
                     },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus).padding(horizontal = 16.dp, vertical = 4.dp),
                 )
             }
             when {
@@ -230,6 +232,12 @@ fun BrowseScreen(vm: RadioViewModel, onBack: () -> Unit) {
                     }
                 }
 
+                !b.loading && shown.isEmpty() -> Column(Modifier.padding(16.dp)) {
+                    HintText(stringResource(R.string.filter_empty))
+                    TextButton(onClick = { filter = "" }) { Text(stringResource(R.string.clear)) }
+                    if (b.next != null) LoadMoreRow(b.loadingMore, canLoadMore, vm::loadMore)
+                }
+
                 else -> {
                     val list = rememberLazyListState()
                     LoadMoreAtEnd(list, canLoadMore, vm::loadMore)
@@ -260,7 +268,7 @@ fun BrowseScreen(vm: RadioViewModel, onBack: () -> Unit) {
                                 onClick = { if (item.search) searchIn = item else vm.openItem(item) },
                                 // Favoriten nur, wenn das Radio für diese Quelle Speicherplätze meldet
                                 favorite = if (playable && presets.isNotEmpty()) {
-                                    presets.any { it.name.equals(item.name, ignoreCase = true) }
+                                    match in favorites
                                 } else {
                                     null
                                 },
@@ -400,7 +408,9 @@ private fun NavRow(
                 .padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = if (favorite != null || onMore != null) 4.dp else 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
+            if (station) {
+                ArtworkTile(item.name, 40.dp)
+            } else Icon(
                 when {
                     playing -> Icons.Filled.GraphicEq
                     results -> Icons.Filled.Radio
@@ -409,7 +419,6 @@ private fun NavRow(
                     item.search -> Icons.Filled.Search
                     item.form -> Icons.AutoMirrored.Filled.Login
                     item.message -> Icons.Outlined.Info
-                    station -> Icons.Outlined.Radio
                     else -> Icons.Filled.MusicNote
                 },
                 contentDescription = when {
@@ -418,8 +427,7 @@ private fun NavRow(
                     else -> null
                 },
                 tint = when {
-                    playing -> cs.primary
-                    results -> cs.onPrimaryContainer
+                    highlighted -> cs.onPrimaryContainer
                     else -> cs.onSurfaceVariant
                 },
             )
@@ -436,12 +444,15 @@ private fun NavRow(
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null,
                     tint = if (results) cs.onPrimaryContainer else cs.onSurfaceVariant)
             }
+            if (station && playing) {
+                Icon(Icons.Filled.GraphicEq, stringResource(R.string.now_playing), Modifier.size(18.dp))
+            }
             if (favorite != null) {
                 IconButton(onClick = onFavorite, enabled = enabled) {
                     Icon(
                         if (favorite) Icons.Filled.Star else Icons.Filled.StarBorder,
                         contentDescription = stringResource(R.string.save_as_favorite),
-                        tint = if (favorite) cs.primary else cs.onSurfaceVariant,
+                        tint = if (highlighted) cs.onPrimaryContainer else if (favorite) cs.primary else cs.onSurfaceVariant,
                     )
                 }
             }
@@ -614,7 +625,7 @@ private fun CdWithoutList(onPrev: () -> Unit, onNext: () -> Unit) {
 
 /** Unten immer sichtbar, was gerade läuft, mit Stopp/Abspielen – auch tief in der Senderliste. */
 @Composable
-private fun MiniPlayer(s: RadioUi, onPlayStop: () -> Unit) {
+private fun MiniPlayer(s: RadioUi, onPlayStop: () -> Unit, onRemote: () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Row(
             Modifier
@@ -623,24 +634,21 @@ private fun MiniPlayer(s: RadioUi, onPlayStop: () -> Unit) {
                 .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center,
+            Row(
+                Modifier.weight(1f).clickable(onClickLabel = stringResource(R.string.return_remote), onClick = onRemote)
+                    .heightIn(min = 52.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Filled.Radio, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(s.station, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val info = if (s.reconnecting) stringResource(R.string.reconnecting) else s.artist
-                if (info.isNotEmpty()) {
-                    Text(
-                        info,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                ArtworkTile(s.station, 44.dp, s.coverUrl)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(s.station, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val info = if (s.reconnecting) stringResource(R.string.reconnecting) else if (s.buffering) stringResource(R.string.buffering) else
+                        listOf(s.text, s.artist).filter { it.isNotBlank() && it != s.station }.distinct().joinToString(" · ")
+                    if (info.isNotEmpty()) {
+                        Text(info, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
             FilledIconButton(onClick = onPlayStop, enabled = !s.reconnecting) {

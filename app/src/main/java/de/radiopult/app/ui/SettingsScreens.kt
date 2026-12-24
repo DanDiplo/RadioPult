@@ -91,6 +91,8 @@ fun SettingsScreen(
     // Keep Share diagnostic log available without sending more requests to an unresponsive radio.
     LaunchedEffect(vm.ui.reconnecting) { if (!vm.ui.reconnecting) vm.loadSettings() }
     val s = vm.settings
+    var appearance by rememberSaveable { mutableStateOf(false) }
+    if (appearance) AppearanceDialog(vm.appearance) { appearance = false }
     var renaming by rememberSaveable { mutableStateOf(false) }
     var confirmReset by rememberSaveable { mutableStateOf(false) }
     var clearLog by rememberSaveable { mutableStateOf(false) }
@@ -134,6 +136,7 @@ fun SettingsScreen(
                 }
             }
 
+            SettingRow(stringResource(R.string.appearance), onClick = { appearance = true }, trailing = { Chevron() })
             if (s.languages.isNotEmpty()) {
                 SettingRow(
                     stringResource(R.string.language),

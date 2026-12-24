@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="appearance">Darstellung</string>
+    <string name="colors">Farben</string>
+    <string name="system_colors">Systemfarben</string>
+    <string name="ocean">Ozean</string>
+    <string name="classic">Klassisches Orange</string>
+    <string name="brightness">Design</string>
+    <string name="follow_system">Wie System</string>
+    <string name="theme_light">Hell</string>
+    <string name="theme_dark">Dunkel</string>
+    <string name="buffering">Wird geladen…</string>
+    <string name="stopped">Gestoppt</string>
+    <string name="volume_down">Leiser</string>
+    <string name="volume_up">Lauter</string>
+    <string name="filter_empty">Keine Treffer. Versuche einen anderen Filter.</string>
+    <string name="return_remote">Zurück zur Fernbedienung</string>
+</resources>

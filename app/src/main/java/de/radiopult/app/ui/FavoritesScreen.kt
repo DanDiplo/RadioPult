@@ -2,6 +2,8 @@ package de.radiopult.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.clickable
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -102,6 +105,7 @@ fun FavoritesScreen(vm: RadioViewModel, onBack: () -> Unit) {
                 PresetSlot(
                     slot = slot,
                     shape = groupShape(index, s.presets.lastIndex),
+                    onPlay = if (valid && !slot.empty) ({ vm.selectPreset(slot) }) else null,
                     canStore = valid && s.station.isNotEmpty() && !LocalPlayer.ui.playsOn(s.host, s.modeKey),
                     canMoveUp = valid && index > 0 && keys[s.presets[index - 1].key] == 1,
                     canMoveDown = valid && index < s.presets.lastIndex && keys[s.presets[index + 1].key] == 1,
@@ -181,6 +185,7 @@ private fun NowPlayingHint(station: String) {
 @Composable
 private fun PresetSlot(
     slot: Preset,
+    onPlay: (() -> Unit)?,
     shape: Shape,
     canStore: Boolean,
     canMoveUp: Boolean,
@@ -192,80 +197,96 @@ private fun PresetSlot(
 ) {
     var menu by remember { mutableStateOf(false) }
     val cs = MaterialTheme.colorScheme
-    Surface(
-        shape = shape,
-        color = cs.surfaceContainer,
-        modifier = Modifier.fillMaxWidth().clip(shape),
-    ) {
-        Row(
-            Modifier.heightIn(min = 64.dp).padding(start = 16.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val compact = maxWidth < 350.dp || LocalDensity.current.fontScale > 1.1f
+        Surface(
+            shape = shape,
+            color = cs.surfaceContainer,
+            modifier = Modifier.fillMaxWidth().clip(shape).then(if (onPlay != null) Modifier.clickable(onClick = onPlay) else Modifier),
         ) {
-            Text(
-                "${slot.key + 1}",
-                style = MaterialTheme.typography.titleMedium,
-                color = cs.primary,
-                modifier = Modifier.width(28.dp),
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                if (slot.empty) stringResource(R.string.slot_empty) else slot.name,
-                style = MaterialTheme.typography.bodyLarge,
-                color = if (slot.empty) cs.onSurfaceVariant else cs.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            if (slot.empty) {
-                if (canStore) {
-                    FilledTonalButton(onClick = onStore, modifier = Modifier.padding(end = 8.dp)) {
-                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.save))
-                    }
-                }
-            } else {
-                if (onMove != null) {
-                    IconButton(onClick = { onMove(-1) }, enabled = canMoveUp) {
-                        Icon(Icons.Filled.KeyboardArrowUp, contentDescription = stringResource(R.string.move_up))
-                    }
-                    IconButton(onClick = { onMove(1) }, enabled = canMoveDown) {
-                        Icon(Icons.Filled.KeyboardArrowDown, contentDescription = stringResource(R.string.move_down))
-                    }
-                }
-                Box {
-                    IconButton(onClick = { menu = true }) {
-                        Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more))
-                    }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.store_current_here)) },
-                            leadingIcon = { Icon(Icons.Filled.Save, contentDescription = null) },
-                            enabled = canStore,
-                            onClick = {
-                                menu = false
-                                onStore()
-                            },
-                        )
-                        onEdit?.let { edit ->
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.preset_edit)) },
-                                leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
-                                onClick = {
-                                    menu = false
-                                    edit()
-                                },
-                            )
+            Row(
+                Modifier.heightIn(min = 64.dp).padding(start = 16.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "${slot.key + 1}",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = cs.primary,
+                    modifier = Modifier.width(28.dp),
+                )
+                if (!slot.empty) ArtworkTile(slot.name, 34.dp)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    if (slot.empty) stringResource(R.string.slot_empty) else slot.name,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (slot.empty) cs.onSurfaceVariant else cs.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (slot.empty) {
+                    if (canStore) {
+                        FilledTonalButton(onClick = onStore, modifier = Modifier.padding(end = 8.dp)) {
+                            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.save))
                         }
-                        onDelete?.let { delete ->
+                    }
+                } else {
+                    if (onMove != null && !compact) {
+                        IconButton(onClick = { onMove(-1) }, enabled = canMoveUp) {
+                            Icon(Icons.Filled.KeyboardArrowUp, contentDescription = stringResource(R.string.move_up))
+                        }
+                        IconButton(onClick = { onMove(1) }, enabled = canMoveDown) {
+                            Icon(Icons.Filled.KeyboardArrowDown, contentDescription = stringResource(R.string.move_down))
+                        }
+                    }
+                    Box {
+                        IconButton(onClick = { menu = true }) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more))
+                        }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             DropdownMenuItem(
-                                text = { Text(stringResource(R.string.delete)) },
-                                leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
+                                text = { Text(stringResource(R.string.store_current_here)) },
+                                leadingIcon = { Icon(Icons.Filled.Save, contentDescription = null) },
+                                enabled = canStore,
                                 onClick = {
                                     menu = false
-                                    delete()
+                                    onStore()
                                 },
                             )
+                            if (compact && onMove != null) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.move_up)) },
+                                    enabled = canMoveUp,
+                                    onClick = { menu = false; onMove(-1) },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.move_down)) },
+                                    enabled = canMoveDown,
+                                    onClick = { menu = false; onMove(1) },
+                                )
+                            }
+                            onEdit?.let { edit ->
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.preset_edit)) },
+                                    leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                                    onClick = {
+                                        menu = false
+                                        edit()
+                                    },
+                                )
+                            }
+                            onDelete?.let { delete ->
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.delete)) },
+                                    leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
+                                    onClick = {
+                                        menu = false
+                                        delete()
+                                    },
+                                )
+                            }
                         }
                     }
                 }

@@ -39,8 +39,12 @@ Did RadioPult work (or not work) with your radio? Please [open an issue](https:/
 - Equalizer presets, custom bass / treble and loudness
 - Settings: device and network info, rename radio, language, sleep timer, date and time (time zone, daylight saving time, phone time), internet radio quality, delay for external speakers, find radio (plays a tone), factory reset, share a diagnostic log for bug reports
 - Remembers the last radio and its PIN and reconnects on start
-- App in English and German (follows the phone language), light and dark theme
+- App in English and German (follows the phone language), with selectable colors and light or dark mode
 - No account, no ads, no tracking: the app controls the radio directly in your local network (only station logos are loaded from the address the radio reports)
+
+### Appearance
+
+Tap the palette on the device list or open **Settings › Appearance**. Android 12 and later use system colors by default. Older phones start with Ocean. You can also choose Classic orange. Light and dark mode follow the phone unless you override them.
 
 Not included (compared to UNDOK): alarms, firmware updates, Spotify Connect and other streaming apps. RadioPult is Android only (Android 8.0 or newer); there is no iPhone version.
 
@@ -180,7 +184,11 @@ Eigene Android-Fernbedienung für WLAN-Radios mit Frontier-Silicon-Modul (die Ge
 - Einstellungen: Geräte- und Netzwerkinfos (Modell, Firmware, IP, DHCP, Gateway, DNS, MAC, WLAN und Signalstärke), Radio umbenennen, Sprache, Sleep-Timer, Datum & Uhrzeit (12/24 Stunden, Zeitquelle, Zeitzone, Sommerzeit, Uhrzeit vom Handy), Qualität Internetradio, Verzögerung externer Lautsprecher, Radio finden (Suchton), Werkseinstellungen, Diagnoseprotokoll für Fehlerberichte teilen
 - Equalizer: Klang-Preset wählen (Normal, Jazz, Rock …), im eigenen Preset („My EQ“) Bass/Höhen und Loudness einstellen
 - Merkt sich das zuletzt genutzte Radio und die PIN: beim Start verbindet die App sich direkt mit dem letzten Radio, bekannte Radios verbinden per Antippen ohne PIN-Abfrage (PIN ändern: Radio lange gedrückt halten)
-- App auf Deutsch und Englisch (richtet sich nach der Sprache des Handys), helles und dunkles Design
+- App auf Deutsch und Englisch (richtet sich nach der Sprache des Handys), mit wählbaren Farben und hellem oder dunklem Design
+
+### Darstellung
+
+Tippe in der Geräteliste auf die Palette oder öffne **Einstellungen › Darstellung**. Ab Android 12 sind die Systemfarben voreingestellt, auf älteren Geräten „Ozean“. Auch das klassische Orange bleibt verfügbar. Das helle oder dunkle Design folgt auf Wunsch dem System.
 
 Nicht enthalten (im Vergleich zu UNDOK): Wecker, Firmware-Updates, Spotify Connect und andere Streaming-Apps.
 
