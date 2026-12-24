@@ -32,6 +32,7 @@ Did RadioPult work (or not work) with your radio? Please [open an issue](https:/
 - Radio stations use one line of text in turn for songs and other messages: the player keeps the current song (for up to three minutes) and the latest message visible side by side, **ⓘ** lists the recent texts in full
 - FM: frequency display, tuning slider and steps, station search up / down
 - Presets (favorites): recall, see which one is playing, save the current station or any station from the list, rename, change the stream address, delete, reorder. Some radios can't delete or move favorites over the network (for example the DAB 9000CDi with older firmware): there the app hides those buttons and explains how to overwrite a slot instead
+- See the favorites of another source without stopping the music: tap the source, and the radio only switches when you choose a favorite or **Switch to …**. The app shows the favorites it last saw there, so a source has to be opened once first. Before playing, it checks that the favorite is still on the radio
 - Station list for internet radio and DAB (with search, DAB scan with live count), CD track list, USB / music browsing, context menus and sign-in forms of the radio's services
 - Multiroom groups (create, add and remove radios, volume of all and of each) and stereo pairs
 - Play music from the phone on the radio (UPnP)
@@ -195,6 +196,7 @@ Eigene Android-Fernbedienung für WLAN-Radios mit Frontier-Silicon-Modul (die Ge
 - Radiosender zeigen Titel und andere Meldungen abwechselnd in einer Textzeile: Der Player behält den laufenden Titel (bis zu drei Minuten) und die letzte Meldung gleichzeitig im Blick, **ⓘ** listet die letzten Texte vollständig auf
 - UKW: Frequenz anzeigen, per Schieber oder schrittweise einstellen, Sendersuche auf/ab
 - Favoriten (Presets) der aktuellen Quelle anzeigen und abrufen, der laufende ist markiert
+- Favoriten einer anderen Quelle ansehen, ohne die Musik zu unterbrechen: Quelle antippen, das Radio wechselt erst, wenn du einen Favoriten oder **Zu … wechseln** wählst. Die App zeigt die Favoriten, die sie dort zuletzt gesehen hat, deshalb muss jede Quelle einmal geöffnet worden sein. Vor dem Abspielen prüft sie, ob der Favorit noch im Radio gespeichert ist
 - Favoriten bearbeiten: aktuellen Sender oder direkt einen Sender aus der Senderliste (☆) auf einem Platz speichern, umbenennen, Stream-Adresse ändern, löschen, Reihenfolge ändern. Manche Radios können Favoriten nicht übers Netzwerk löschen oder verschieben (z. B. das DAB 9000CDi mit älterer Firmware): Dort blendet die App diese Knöpfe aus und erklärt, wie man einen Platz stattdessen überschreibt
 - Senderliste für Internetradio und DAB (inkl. Suche und DAB-Sendersuchlauf mit Zähler), Titelliste für CD, Durchsuchen von USB/Musik, Kontextmenüs und Anmeldeformulare der Dienste im Radio
 - Multiroom-Gruppen (anlegen, Radios hinzufügen/entfernen, Lautstärke aller und einzeln) und Stereopaare

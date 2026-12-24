@@ -1,5 +1,6 @@
 package de.radiopult.app.ui
 
+import androidx.activity.compose.BackHandler
 import android.graphics.Bitmap
 import android.os.SystemClock
 import androidx.compose.animation.animateColorAsState
@@ -50,10 +51,12 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -83,6 +86,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -123,7 +127,7 @@ fun RemoteScreen(vm: RadioViewModel) {
     // nach dem Trennen oder im Standby zurück zur Fernbedienung
     val s = vm.ui
     val available = s.connected && s.power
-    LoadStationNames(s, vm.appearance)
+    LoadStationNames(vm.previewUi ?: s, vm.appearance)
     // Einstellungen (auch Multiroom) und Musik vom Handy gehen auch im Standby
     LaunchedEffect(available) {
         if (!available && page !in listOf(Page.SETTINGS, Page.MULTIROOM, Page.LOCAL_MUSIC)) page = Page.REMOTE
@@ -189,6 +193,8 @@ private fun RemoteMain(
     onLocalMusic: () -> Unit,
 ) {
     val s = vm.ui
+    val preview = vm.previewUi
+    BackHandler(enabled = preview != null, onBack = vm::closePreview)
     val snackbar = remember { SnackbarHostState() }
     val notice = vm.notice
     LaunchedEffect(notice) {
@@ -273,14 +279,21 @@ private fun RemoteMain(
                 if (s.modes.isNotEmpty() && !vm.changingPreset && !s.reconnecting) {
                     SourcesRow(
                         s,
+                        previewKey = preview?.modeKey,
                         localActive = LocalPlayer.ui.active && LocalPlayer.ui.radioHost == vm.current?.host,
-                        onSelect = vm::selectMode,
+                        onSelect = vm::chooseSource,
                         onBrowse = onBrowse,
                         onBluetooth = onBluetooth,
                         onLocalMusic = onLocalMusic,
                     )
                 }
-                PresetsGrid(s, enabled = !vm.changingPreset && !s.reconnecting, onSelect = vm::selectPreset, onEdit = onFavorites)
+                val enabled = !vm.changingPreset && !s.reconnecting
+                if (preview != null) {
+                    PreviewBar(s, preview, enabled, onSwitch = { preview.mode?.let(vm::selectMode) })
+                    PresetsGrid(preview, enabled, onSelect = vm::playRemembered, onEdit = null)
+                } else {
+                    PresetsGrid(s, enabled, onSelect = vm::selectPreset, onEdit = onFavorites)
+                }
                 Spacer(Modifier.height(8.dp))
             }
         }
@@ -647,6 +660,7 @@ private fun SectionHeader(title: String, action: @Composable () -> Unit = {}) {
 @Composable
 private fun SourcesRow(
     s: RadioUi,
+    previewKey: Int?,
     localActive: Boolean,
     onSelect: (Mode) -> Unit,
     onBrowse: () -> Unit,
@@ -662,7 +676,8 @@ private fun SourcesRow(
                     Text(stringResource(R.string.bluetooth_devices_short))
                 }
             }
-            s.mode?.takeIf { s.listAvailable }?.let { mode ->
+            // During a preview this would open the list of the other source
+            s.mode?.takeIf { s.listAvailable && previewKey == null }?.let { mode ->
                 TextButton(onClick = onBrowse) {
                     Icon(Icons.AutoMirrored.Filled.List, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
@@ -673,13 +688,18 @@ private fun SourcesRow(
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(s.modes, key = { it.key }) { mode ->
                 val selected = mode.key == s.modeKey
+                val previewed = mode.key == previewKey
+                val state = if (previewed) stringResource(R.string.source_preview) else null
                 FilterChip(
                     selected = selected,
                     onClick = { onSelect(mode) },
                     label = { Text(mode.label) },
                     leadingIcon = if (selected) {
                         { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                    } else if (previewed) {
+                        { Icon(Icons.Outlined.Visibility, contentDescription = null, modifier = Modifier.size(18.dp)) }
                     } else null,
+                    modifier = Modifier.semantics { if (state != null) stateDescription = state },
                 )
             }
             // Musik vom Handy ist keine Quelle des Radios, gehört aber hierher (wie in UNDOK)
@@ -695,13 +715,28 @@ private fun SourcesRow(
     }
 }
 
+/** Explains that the radio is still on its old source, and offers to switch without choosing a favorite. */
+@Composable
+private fun PreviewBar(s: RadioUi, preview: RadioUi, enabled: Boolean, onSwitch: () -> Unit) {
+    val target = preview.mode?.label.orEmpty()
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            stringResource(R.string.source_preview_hint, s.mode?.label.orEmpty(), target),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        FilledTonalButton(onClick = onSwitch, enabled = enabled) { Text(stringResource(R.string.source_switch, target)) }
+    }
+}
+
 /** Favoriten als Tastenfeld wie am Radio: zwei Spalten, mehr Sender ohne Scrollen sichtbar. */
 @Composable
-private fun PresetsGrid(s: RadioUi, enabled: Boolean, onSelect: (Preset) -> Unit, onEdit: () -> Unit) {
+private fun PresetsGrid(s: RadioUi, enabled: Boolean, onSelect: (Preset) -> Unit, onEdit: (() -> Unit)?) {
     val stored = remember(s.presets) { s.validPresets().filterNot { it.empty } }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionHeader(stringResource(R.string.favorites)) {
-            if (s.presets.isNotEmpty()) {
+        val title = if (onEdit != null) stringResource(R.string.favorites) else stringResource(R.string.favorites_for_mode, s.mode?.label.orEmpty())
+        SectionHeader(title) {
+            if (s.presets.isNotEmpty() && onEdit != null) {
                 IconButton(onClick = onEdit) {
                     Icon(Icons.Outlined.Edit, contentDescription = stringResource(R.string.edit_favorites))
                 }

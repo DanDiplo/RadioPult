@@ -70,6 +70,29 @@ class PresetTrackerTest {
     }
 
     @Test
+    fun onlyAListReadTwiceIsConfirmed() {
+        val t = PresetTracker(maxAttempts = 3)
+        t.onLoaded(4, dab)
+        assertFalse(t.confirmed)
+        t.onLoaded(4, dab)
+        assertTrue(t.confirmed)
+        // The list of the old source is shown in the end, but may not belong to this one
+        repeat(3) { t.onLoaded(1, dab) }
+        assertFalse(t.needsLoad(1))
+        assertFalse(t.confirmed)
+    }
+
+    @Test
+    fun aChangeHasToBeConfirmedAgain() {
+        val t = PresetTracker()
+        repeat(2) { t.onLoaded(4, dab) }
+        t.invalidate()
+        assertFalse(t.confirmed)
+        repeat(2) { t.onLoaded(4, dab) }
+        assertTrue(t.confirmed)
+    }
+
+    @Test
     fun sourceWithoutFavoritesStopsAsking() {
         val t = PresetTracker(maxAttempts = 3)
         repeat(3) { t.onLoaded(7, null) }

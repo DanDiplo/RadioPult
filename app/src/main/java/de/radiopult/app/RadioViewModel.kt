@@ -362,6 +362,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
 
     private val prefs = app.getSharedPreferences("radiopult", Context.MODE_PRIVATE)
     private val pins = PinStore(app)
+    private val rememberedFavorites = RememberedFavorites(app)
     private val logoWatch = LogoWatch()
     private var learnedLogo: Pair<String, String>? = null
 
@@ -383,6 +384,12 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var ui by mutableStateOf(RadioUi())
         private set
+
+    /** Last known favorites of the current radio by source, see [RememberedFavorites]. */
+    private var remembered by mutableStateOf<Map<Int, List<Preset>>>(emptyMap())
+
+    /** Source whose remembered favorites are shown while the radio stays on another one. */
+    private var previewMode by mutableStateOf<Int?>(null)
     var eq by mutableStateOf(EqualizerUi())
         private set
     var browse by mutableStateOf(BrowseUi())
@@ -537,6 +544,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
                 clearRadio()
                 client = c
                 ui = initial
+                remembered = rememberedFavorites[dev.host]
                 current = dev
                 RadioService.attach(getApplication(), dev.host, pin, name, ui.modes)
                 startPolling()
@@ -592,6 +600,8 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
         browseNumber++
         contextNumber++
         ui = RadioUi()
+        remembered = emptyMap()
+        previewMode = null
         eq = EqualizerUi()
         browse = BrowseUi()
         settings = SettingsUi()
@@ -710,6 +720,20 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
     /** Favoriten der Quelle [mode] laden; bis die Liste zweimal gleich ankommt, bei jeder Abfrage erneut. */
     private suspend fun loadPresets(c: FsApiClient, mode: Int, version: Long): List<Preset> {
         val loaded = try {
+            readPresets(c, mode)
+        } catch (ignored: MenuBusyException) {
+            // Also remember this if a command came in between, or the next poll restarts the menu
+            if (client === c && !changingPreset) presetTracker.onBusy(mode)
+            return ui.presets.takeIf { ui.modeKey == mode }.orEmpty()
+        }
+        if (client !== c || changingPreset || !commands.accepts(version)) return ui.presets
+        return presetTracker.onLoaded(mode, loaded)
+            ?: if (ui.modeKey == mode) ui.presets else emptyList()
+    }
+
+    /** One attempt to read the favorites. Null if that failed or the radio is on another source than [mode]. */
+    private suspend fun readPresets(c: FsApiClient, mode: Int): List<Preset>? =
+        try {
             // nach einem Quellenwechsel hängt die Liste im Radio sonst noch an der alten Quelle
             if (presetTracker.isWaiting(mode)) {
                 // Only look again. The other values should not have to wait for the menu.
@@ -725,16 +749,18 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
             }
             DebugLog.d("presets mode=$mode: " + list.joinToString { "${it.key}=${it.name}" })
             list.takeIf { c.get(Nodes.MODE)?.trim()?.toIntOrNull() == mode } // inzwischen umgeschaltet
-        } catch (ignored: MenuBusyException) {
-            // Also remember this if a command came in between, or the next poll restarts the menu
-            if (client === c && !changingPreset) presetTracker.onBusy(mode)
-            return ui.presets.takeIf { ui.modeKey == mode }.orEmpty()
+        } catch (e: MenuBusyException) {
+            throw e
         } catch (ignored: IOException) {
             null // beim nächsten Durchlauf erneut versuchen
         }
-        if (client !== c || changingPreset || !commands.accepts(version)) return ui.presets
-        return presetTracker.onLoaded(mode, loaded)
-            ?: if (ui.modeKey == mode) ui.presets else emptyList()
+
+    /** Keep the favorites of [mode] for the time when the radio plays another source. */
+    private fun rememberFavorites(host: String, mode: Int, presets: List<Preset>) {
+        val filled = presets.filter { it.key >= 0 && !it.empty }
+        if (filled == remembered[mode].orEmpty()) return
+        remembered = if (filled.isEmpty()) remembered - mode else remembered + (mode to filled)
+        rememberedFavorites[host] = remembered
     }
 
     /** Keep the station's image as the logo of the playing favorite, once per change of either. */
@@ -785,6 +811,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
             if (stale()) return
             if (!power) {
                 failedReads = 0
+                previewMode = null
                 ui = ui.copy(connected = true, reconnecting = false, error = null, power = false)
                 logPlayer("standby")
                 return
@@ -891,6 +918,8 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
                 frequency = int(Nodes.FREQUENCY)?.takeIf { it > 0 },
                 currentPreset = int(Nodes.CURRENT_PRESET),
             )
+            if (mode == previewMode) previewMode = null // switched at the radio
+            if (loaded && presetTracker.confirmed) rememberFavorites(c.host, mode, presets)
             if (status == 2) learnLogo()
             logPlayer("source=$modeId station=${if (station.isEmpty()) "none" else "loaded"} status=$status")
         } catch (e: IOException) {
@@ -958,8 +987,76 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * The radio as it would look on the source being previewed: its remembered favorites, nothing playing. Null if there
+     * is no preview.
+     */
+    val previewUi: RadioUi?
+        get() {
+            val mode = previewMode?.takeIf { key -> key != ui.modeKey && ui.modes.any { it.key == key } } ?: return null
+            val favorites = remembered[mode]?.takeIf { it.isNotEmpty() } ?: return null
+            return ui.copy(
+                modeKey = mode, presets = favorites, presetsLoading = false, presetsUnread = false, currentPreset = null,
+                station = "", playing = false, buffering = false,
+            )
+        }
+
+    /**
+     * A source was tapped. Switching stops the music, so first show the favorites the app remembers for it. The radio
+     * switches right away if there are none.
+     */
+    fun chooseSource(mode: Mode) {
+        if (changingPreset) return
+        when {
+            mode.key == ui.modeKey && previewMode != null -> closePreview()
+            mode.key != ui.modeKey && !remembered[mode.key].isNullOrEmpty() -> previewMode = mode.key
+            else -> selectMode(mode)
+        }
+    }
+
+    fun closePreview() {
+        previewMode = null
+    }
+
+    /** Switch to the source being previewed and play [preset], if the radio still has it. */
+    fun playRemembered(preset: Preset) {
+        val target = previewUi ?: return
+        val mode = target.modeKey ?: return
+        if (changingPreset || ui.reconnecting) return
+        presetCommand(done = null, failed = str(R.string.error_rejected), busy = R.string.preset_switching) { c ->
+            endPhoneMusic()
+            if (!c.set(Nodes.MODE, mode.toString())) return@presetCommand false
+            LocalPlayer.sourceChanged(c.host)
+            if (client !== c) return@presetCommand true
+            // A read that began before the switch must not bring the old source back
+            commands.invalidate()
+            showSource(mode)
+            val slot = awaitRemembered(c, mode, preset) ?: throw FsApiException(R.string.error_favorites_changed)
+            // The radio may still be starting its last station
+            setPatiently(c, Nodes.SELECT_PRESET, slot.key.toString())
+        }
+    }
+
+    /**
+     * Read the favorites of [mode], the new source, until [preset] shows up or the list is complete without it. The
+     * radio may first return those of the old source, which [presetTracker] sorts out.
+     */
+    private suspend fun awaitRemembered(c: FsApiClient, mode: Int, preset: Preset): Preset? {
+        while (client === c && ui.power && presetTracker.needsLoad(mode)) {
+            try {
+                val list = presetTracker.onLoaded(mode, readPresets(c, mode))
+                list?.find(preset)?.let { return it }
+            } catch (ignored: MenuBusyException) {
+                presetTracker.onBusy(mode)
+            }
+            delay(1000)
+        }
+        return null
+    }
+
     fun selectMode(mode: Mode) {
         if (changingPreset) return
+        previewMode = null
         if (mode.key == ui.modeKey) {
             // Already there, unless phone music is in the way. The favorites stay the same.
             if (localHere() || LocalPlayer.holds(current?.host)) command {
@@ -968,16 +1065,22 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
             }
             return
         }
-        ui = ui.copy(
-            modeKey = mode.key, presets = emptyList(), station = "", text = "", artist = "", coverUrl = null, coverDetail = null, dabService = null,
-            broadcast = Broadcast(),
-            navigable = null, currentPreset = null, playing = false, buffering = false, positionMs = null,
-            durationMs = null, album = "", frequency = null,
-        )
+        showSource(mode.key)
         command {
             endPhoneMusic()
             it.set(Nodes.MODE, mode.key.toString()).also { ok -> if (ok) LocalPlayer.sourceChanged(it.host) }
         }
+    }
+
+    /** Show the new source before the radio reports what it plays there. */
+    private fun showSource(mode: Int) {
+        previewMode = null
+        ui = ui.copy(
+            modeKey = mode, presets = emptyList(), presetsLoading = true, station = "", text = "", artist = "", coverUrl = null, coverDetail = null, dabService = null,
+            broadcast = Broadcast(),
+            navigable = null, currentPreset = null, playing = false, buffering = false, positionMs = null,
+            durationMs = null, album = "", frequency = null,
+        )
     }
 
     fun setVolume(value: Int) {
@@ -2049,6 +2152,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val ok = c.set(Nodes.FACTORY_RESET, "1")
+                if (ok) rememberedFavorites.forget(c.host)
                 if (client !== c) return@launch
                 if (ok) {
                     disconnect()
@@ -2057,6 +2161,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
                 }
             } catch (e: IOException) {
                 // nach dem Zurücksetzen antwortet das Radio oft nicht mehr – das ist gewollt
+                rememberedFavorites.forget(c.host)
                 if (client === c) disconnect()
             }
         }

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 11 and older. Radio PINs stay on this phone. -->
+<!-- Android 11 and older. Radio PINs and remembered favorites stay on this phone. -->
 <full-backup-content>
     <exclude domain="sharedpref" path="pins.xml" />
+    <exclude domain="sharedpref" path="favorites.xml" />
 </full-backup-content>

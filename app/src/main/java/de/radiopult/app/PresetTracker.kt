@@ -20,6 +20,10 @@ class PresetTracker(private val maxAttempts: Int = 5, private val maxBusy: Int =
     /** The radio stayed busy for too long, so it is unknown whether there are favorites. */
     var unread = false
         private set
+
+    /** The list arrived twice the same, so it is not left over from another source or incomplete. */
+    var confirmed = false
+        private set
     private var rebuild = false // Liste im Radio vor dem nächsten Lesen neu aufbauen lassen
 
     /** Muss die Favoritenliste für [mode] (erneut) geladen werden? */
@@ -49,6 +53,7 @@ class PresetTracker(private val maxAttempts: Int = 5, private val maxBusy: Int =
         candidate = null
         attempts = 0
         done = false
+        confirmed = false
         waiting = false
         busy = 0
         unread = false
@@ -66,7 +71,10 @@ class PresetTracker(private val maxAttempts: Int = 5, private val maxBusy: Int =
         attempts++
         // noch die Favoriten der vorigen Quelle: das Radio hat noch nicht umgeschaltet
         val result = loaded?.takeUnless { candidate == null && it == previous && it.any { p -> !p.empty } }
-        if (result != null && result == candidate) done = true
+        if (result != null && result == candidate) {
+            done = true
+            confirmed = true
+        }
         if (result != null) candidate = result
         if (attempts >= maxAttempts) {
             done = true // z. B. Quellen ohne Favoriten: nicht endlos fragen
@@ -86,6 +94,7 @@ class PresetTracker(private val maxAttempts: Int = 5, private val maxBusy: Int =
     fun invalidate(rebuild: Boolean = false) {
         attempts = 0
         done = false
+        confirmed = false
         busy = 0
         unread = false
         if (rebuild) {
@@ -101,6 +110,7 @@ class PresetTracker(private val maxAttempts: Int = 5, private val maxBusy: Int =
         previous = null
         attempts = 0
         done = false
+        confirmed = false
         rebuild = false
         waiting = false
         busy = 0

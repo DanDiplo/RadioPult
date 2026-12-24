@@ -385,4 +385,8 @@
     <string name="error_favorites_changed">The favorites have changed. Check the list and try again.</string>
     <string name="preset_busy">Updating favorites…</string>
     <string name="preset_tuning">Tuning and saving…</string>
+    <string name="source_preview">Preview, not switched on</string>
+    <string name="source_preview_hint">The radio stays on %1$s until you choose a favorite or switch to %2$s.</string>
+    <string name="source_switch">Switch to %1$s</string>
+    <string name="preset_switching">Switching source…</string>
 </resources>
