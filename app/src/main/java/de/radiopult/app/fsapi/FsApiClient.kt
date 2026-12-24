@@ -234,8 +234,8 @@ object Nodes {
 /** Tag für `adb logcat -s RadioPult`: Anfragen an das Radio und seine Antworten (ohne PIN). */
 const val LOG_TAG = "RadioPult"
 
-/** Werte dieser Knoten (Passwörter, Formulardaten) kommen nicht ins Log. */
-private val SECRET_NODES = Regex("passphrase|formdata|encformdata", RegexOption.IGNORE_CASE)
+/** Werte dieser Knoten (Passwörter, WLAN-Name, Formulardaten) kommen nicht ins Log. */
+private val SECRET_NODES = Regex("passphrase|setssid|formdata|encformdata", RegexOption.IGNORE_CASE)
 
 /** Höchstens so viele Knoten je GET_MULTIPLE – lange Anfragen mögen manche Radios nicht. */
 private const val MULTIPLE_MAX = 10
@@ -345,7 +345,8 @@ class FsApiClient(val host: String, private val pin: String) {
                 DebugLog.d("$logged -> HTTP $code ${result.joinToString { it.status }}")
                 result
             } catch (e: IOException) {
-                DebugLog.d("$logged -> ${e.javaClass.simpleName}: ${e.message}")
+                // Exception messages can contain the full URL, including the PIN and form data.
+                DebugLog.d("$logged -> ${e.javaClass.simpleName}")
                 throw e
             } finally {
                 conn.disconnect()
