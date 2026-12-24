@@ -32,6 +32,16 @@ class Appearance(context: Context) {
     var broadcasterLogos by mutableStateOf(BroadcasterLogos.enabled(context))
         private set
 
+    var albumArt by mutableStateOf(AlbumArtwork.enabled(context))
+        private set
+
+    fun allowAlbumArt(enabled: Boolean) {
+        prefs.edit().putBoolean(AlbumArtwork.PREFERENCE, enabled).apply()
+        if (!enabled) AlbumArtwork.clear()
+        albumArt = enabled
+        RadioService.albumPreferenceChanged()
+    }
+
     fun allowAutomaticLogos(enabled: Boolean) {
         automaticLogos = enabled
         prefs.edit().putBoolean(AutomaticLogos.PREFERENCE, enabled).apply()

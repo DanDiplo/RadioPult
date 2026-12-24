@@ -29,6 +29,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import de.radiopult.app.AlbumArtwork
 import de.radiopult.app.Appearance
 import de.radiopult.app.Artwork
 import de.radiopult.app.ArtworkStore
@@ -36,6 +37,8 @@ import de.radiopult.app.AutomaticLogos
 import de.radiopult.app.BroadcasterLogos
 import de.radiopult.app.DabService
 import de.radiopult.app.RadioUi
+import de.radiopult.app.Song
+import de.radiopult.app.currentSong
 import de.radiopult.app.initials
 import de.radiopult.app.localmusic.LocalPlayer
 import de.radiopult.app.playingLogo
@@ -45,11 +48,16 @@ import kotlinx.coroutines.delay
 @Composable
 internal fun PlaybackArt(s: RadioUi, size: Dp, settings: Appearance, onImage: (Bitmap?) -> Unit = {}) {
     val local = LocalPlayer.ui.takeIf { it.playsOn(s.host, s.modeKey) }
+    val song = when {
+        !settings.albumArt -> null
+        local != null -> local.currentSong()
+        else -> s.currentSong()
+    }
     val current = local?.track?.let { Artwork.Local(it.id) }
         ?: radioImage(s.host, s.coverUrl, s.station, if (s.coverDetail == null) s.artist else "", s.coverDetail ?: s.text, settings.externalArt)
     val logo = remember(s.host, s.modeKey, s.modes, s.power, s.currentPreset, s.presets, s.station) { s.playingLogo() }
     ArtworkTile(
-        local?.track?.title ?: stationLabel(s, s.station), size, current, if (local == null) logo else null, s.dabService,
+        local?.track?.title ?: stationLabel(s, s.station), size, current, if (local == null) logo else null, song, s.dabService,
         // Keep showing a station's image while it is loaded again
         shownAs = (current as? Artwork.Live)?.takeIf { s.coverDetail != null }?.copy(text = "") ?: current,
         onImage = onImage,
@@ -62,6 +70,7 @@ internal fun ArtworkTile(
     size: Dp,
     image: Artwork?,
     fallback: Artwork.Logo? = null,
+    song: Song? = null,
     /** Only known for the playing station. */
     service: DabService? = null,
     /** The old picture stays visible until the new one is there, as long as this does not change. */
@@ -85,7 +94,12 @@ internal fun ArtworkTile(
             delay(61_000)
         }
     }
-    val b = bitmap
+    val local = image as? Artwork.Local
+    var album by remember(song, local) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(song, local) {
+        if (song != null) album = AlbumArtwork.find(context, song, local)
+    }
+    val b = album ?: bitmap
     LaunchedEffect(b) { onImage(b) }
     Box(
         Modifier.size(size).clip(RoundedCornerShape(22))
@@ -95,7 +109,7 @@ internal fun ArtworkTile(
         when {
             b != null -> Image(
                 b.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxSize(),
-                alpha = opacity.value, contentScale = ContentScale.Fit,
+                alpha = if (album != null) 1f else opacity.value, contentScale = ContentScale.Fit,
             )
             initials.isNotEmpty() -> Text(
                 initials, maxLines = 1, color = colors.onSecondaryContainer,

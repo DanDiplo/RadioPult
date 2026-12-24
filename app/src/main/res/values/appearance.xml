@@ -32,6 +32,9 @@
     <string name="dab_station_id_none">Not reported by this radio</string>
     <string name="automatic_logos">Automatic station logos</string>
     <string name="automatic_logos_hint">Look up missing logos by name for the DAB station list and for DAB and Internet radio favorites. This sends station names, and your country for DAB, to Radio Browser and loads images from other sites. Manual logos take priority.</string>
+    <string name="album_art">Automatic album artwork</string>
+    <string name="album_art_hint">Send the current artist and song title to MusicBrainz. This includes phone tracks without embedded art and works in the background while playback controls are active. Cover Art Archive and Internet Archive receive cover requests by ID. These services see your IP address. Album names stay on your phone. Covers are cached in memory only. Turning this off clears the cache.</string>
+    <string name="album_art_credit"><![CDATA[Metadata by <a href="https://musicbrainz.org/">MusicBrainz</a>. Images via <a href="https://coverartarchive.org/">Cover Art Archive</a>. Copyright remains with the respective rights holders.]]></string>
     <string name="external_art">External artwork</string>
     <string name="external_art_hint">Allow images from web addresses supplied by the radio. Image hosts can see your IP address. Saved logos and phone music work without this.</string>
 </resources>

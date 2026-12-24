@@ -21,6 +21,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.fromHtml
+import androidx.compose.ui.text.style.TextDecoration
 import de.radiopult.app.Appearance
 import de.radiopult.app.Brightness
 import de.radiopult.app.Palette
@@ -52,6 +57,17 @@ fun AppearanceDialog(settings: Appearance, onDismiss: () -> Unit) {
                     settings.broadcasterLogos, settings::allowBroadcasterLogos,
                 )
                 ArtworkOption(R.string.automatic_logos, R.string.automatic_logos_hint, settings.automaticLogos, settings::allowAutomaticLogos)
+                ArtworkOption(R.string.album_art, R.string.album_art_hint, settings.albumArt, settings::allowAlbumArt)
+                Text(
+                    AnnotatedString.fromHtml(
+                        stringResource(R.string.album_art_credit),
+                        linkStyles = TextLinkStyles(
+                            style = SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline),
+                        ),
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
                 ArtworkOption(R.string.external_art, R.string.external_art_hint, settings.externalArt, settings::allowExternal)
             }
         },

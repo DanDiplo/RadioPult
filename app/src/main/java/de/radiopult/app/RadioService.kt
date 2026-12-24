@@ -55,6 +55,7 @@ class RadioService : Service() {
         val lost: Boolean = false,
         val text: String = "",
         val art: Artwork.Live? = null,
+        val song: Song? = null,
         val buffering: Boolean = false,
         val volume: Int = 0,
         val canSkip: Boolean = true,
@@ -70,6 +71,10 @@ class RadioService : Service() {
     private var cover: Bitmap? = null
     private var coverFor: Artwork? = null
     private var coverJob: Job? = null
+    private var albumCover: Bitmap? = null
+    private var albumFor: Song? = null
+    private var albumLocal: Artwork.Local? = null
+    private var albumJob: Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -155,6 +160,8 @@ class RadioService : Service() {
         return Target(host, LocalPlayer.pin, local.radioName)
     }
 
+    /** Keeps the cover while the station shows another text for a moment. */
+    private var broadcast = Broadcast()
     private var failedReads = 0
 
     private suspend fun read() {
@@ -167,11 +174,12 @@ class RadioService : Service() {
             volumeProvider = null
         }
         try {
+            val lookup = AlbumArtwork.enabled(this) && !LocalPlayer.ui.active
             val v = c.getAll(
                 listOf(
                     Nodes.POWER, Nodes.PLAY_STATUS, Nodes.INFO_NAME, Nodes.INFO_TEXT, Nodes.INFO_ARTIST,
                     Nodes.INFO_GRAPHIC, Nodes.VOLUME, Nodes.PLAY_CAPS, Nodes.MODE,
-                ),
+                ) + if (lookup) listOf(Nodes.INFO_ALBUM) else emptyList(),
             )
             if (target()?.host != t.host) return
             failedReads = 0
@@ -183,7 +191,7 @@ class RadioService : Service() {
             val title = v[Nodes.INFO_NAME]?.trim().orEmpty()
             val modeKey = v[Nodes.MODE]?.trim()?.toIntOrNull()
             val mode = t.modes.firstOrNull { it.key == modeKey }
-            val heard = radioSong(mode?.id, title, artist, text, "")
+            val heard = radioSong(mode?.id, title, artist, text, v[Nodes.INFO_ALBUM]?.trim().orEmpty())
             val url = v[Nodes.INFO_GRAPHIC]?.trim()?.takeIf { it.startsWith("http") }
             val detail = if (isBroadcast(mode?.id)) {
                 LiveImages.shared.detail(
@@ -195,6 +203,12 @@ class RadioService : Service() {
                 power = power,
                 playing = status == 1 || status == 2 || status == 4,
                 title = title,
+                song = if (lookup && power && status == 2) {
+                    if (isBroadcast(mode?.id)) {
+                        broadcast = broadcast.heard("${t.host}\u0000$modeKey\u0000$title", text, heard, SystemClock.elapsedRealtime())
+                        broadcast.song
+                    } else heard
+                } else null,
                 text = listOf(artist, text).filter { it.isNotEmpty() }.distinct().joinToString(" – "),
                 art = radioImage(t.host, url, title, if (detail == null) artist else "", detail ?: text, ArtworkStore.allowExternal(this)),
                 buffering = status == 1 || status == 4,
@@ -206,7 +220,7 @@ class RadioService : Service() {
             currentCoroutineContext().ensureActive()
             if (target()?.host != t.host) return
             failedReads++
-            state = state.copy(lost = failedReads >= 2)
+            state = state.copy(song = null, lost = failedReads >= 2)
         }
     }
 
@@ -225,6 +239,22 @@ class RadioService : Service() {
         }
     }
 
+    private fun requestAlbum(song: Song?, local: Artwork.Local?) {
+        if (albumFor == song && albumLocal == local) return
+        albumJob?.cancel()
+        albumFor = song
+        albumLocal = local
+        albumCover = null
+        if (song == null) return
+        albumJob = scope.launch {
+            val art = AlbumArtwork.find(applicationContext, song, local) ?: return@launch
+            if (song == albumFor && needed(this@RadioService) && AlbumArtwork.enabled(this@RadioService)) {
+                albumCover = art
+                show()
+            }
+        }
+    }
+
     private fun show() {
         val local = LocalPlayer.ui.takeIf { it.active }
         val t = target()
@@ -232,6 +262,13 @@ class RadioService : Service() {
             if (local != null) local.track?.let { Artwork.Local(it.id) }
             else state.art?.takeIf { state.power && it.host == t?.host },
         )
+        val song = when {
+            !AlbumArtwork.enabled(this) -> null
+            local != null -> local.currentSong()
+            state.playing && t?.host == client?.host -> state.song
+            else -> null
+        }
+        requestAlbum(song, coverFor as? Artwork.Local)
         val title: String
         val text: String
         val playing: Boolean
@@ -271,7 +308,7 @@ class RadioService : Service() {
                 .putString(MediaMetadata.METADATA_KEY_TITLE, title)
                 .putString(MediaMetadata.METADATA_KEY_ARTIST, text)
                 .putString(MediaMetadata.METADATA_KEY_ALBUM, t?.name.orEmpty())
-                .apply { cover?.let { putBitmap(MediaMetadata.METADATA_KEY_ART, it) } }
+                .apply { (albumCover ?: cover)?.let { putBitmap(MediaMetadata.METADATA_KEY_ART, it) } }
                 .build(),
         )
         // Lautstärketasten bei gesperrtem Bildschirm steuern das Radio
@@ -304,7 +341,7 @@ class RadioService : Service() {
             .setContentTitle(title.ifEmpty { getString(R.string.app_name) })
             .setContentText(text)
             .setSubText(radioName)
-            .setLargeIcon(cover)
+            .setLargeIcon(albumCover ?: cover)
             .setContentIntent(openApp())
             .setDeleteIntent(serviceIntent(ACTION_CLOSE))
             .setVisibility(Notification.VISIBILITY_PUBLIC)
@@ -419,6 +456,13 @@ class RadioService : Service() {
             if (host == appPolls) return
             appPolls = host
             if (host == null) instance?.refreshSoon()
+        }
+
+        internal fun albumPreferenceChanged() {
+            instance?.let {
+                it.show()
+                it.refreshSoon()
+            }
         }
 
         fun detach(context: Context) {

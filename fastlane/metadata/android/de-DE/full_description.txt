@@ -21,6 +21,6 @@
 <li>Merkt sich das letzte Radio und die PIN und verbindet sich beim Start direkt</li>
 </ul>
 
-<p>Kein Konto, keine Werbung, kein Tracking. Die App spricht direkt im Heimnetz mit dem Radio. Online-Bilder sind optional. Logos der DAB-Sender laden Senderlisten von Anbietern in deinem Land und fragen die Kennung des laufenden Senders über deinen DNS-Dienst ab. Automatische Senderlogos senden die Namen der Favoriten und der angezeigten DAB-Sender an Radio Browser, bei DAB auch dein Land, die manuelle Suche den Suchbegriff. Die Dienste sehen deine IP-Adresse. Die Bilder werden von externen Websites geladen.</p>
+<p>Kein Konto, keine Werbung, kein Tracking. Die App spricht direkt im Heimnetz mit dem Radio. Online-Bilder sind optional. Logos der DAB-Sender laden Senderlisten von Anbietern in deinem Land und fragen die Kennung des laufenden Senders über deinen DNS-Dienst ab. Automatische Senderlogos senden die Namen der Favoriten und der angezeigten DAB-Sender an Radio Browser, bei DAB auch dein Land, die manuelle Suche den Suchbegriff. Automatische Albumcover sind standardmäßig ausgeschaltet. Wenn aktiviert, sendet die App Künstler und Titel an MusicBrainz, auch bei der Wiedergabe im Hintergrund und bei Musik vom Handy ohne eingebettetes Cover. Cover Art Archive und Internet Archive erhalten Bildanfragen per Kennung. Die Dienste sehen deine IP-Adresse. Cover werden nur im Arbeitsspeicher zwischengespeichert. Die Bilder werden von externen Websites geladen.</p>
 
 <p>Nicht enthalten: Wecker, Firmware-Updates, Spotify Connect und andere Streaming-Apps.</p>
