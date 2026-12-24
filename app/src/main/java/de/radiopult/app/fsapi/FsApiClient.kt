@@ -5,10 +5,9 @@ import android.util.Xml
 import androidx.annotation.StringRes
 import de.radiopult.app.R
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.xmlpull.v1.XmlPullParser
+import org.xmlpull.v1.XmlPullParserException
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
@@ -22,6 +21,13 @@ open class FsApiException(@StringRes val text: Int, vararg val args: Any) : IOEx
 
 /** Das Radio hat die PIN abgelehnt. */
 class WrongPinException : FsApiException(R.string.error_wrong_pin)
+
+/** The radio is still preparing its menu. */
+internal class MenuBusyException : FsApiException(R.string.error_nav_busy)
+
+internal class RadioHttpException(code: Int) : FsApiException(R.string.error_http, code) {
+    val transient = code == 408 || code == 429 || code in 500..599
+}
 
 /** Eintrag einer Liste; Feldnamen klein geschrieben; [types] merkt sich den Datentyp je Feld (z. B. "c8_array", "u8", "array"). */
 data class FsItem(val key: Int, val fields: Map<String, String>, val types: Map<String, String> = emptyMap()) {
@@ -95,6 +101,8 @@ object Nodes {
     // Senderliste / Titelliste der aktuellen Quelle
     const val NAV_LIST = "netRemote.nav.list"
     const val NAV_STATUS = "netRemote.nav.status"
+    const val NAV_DEPTH = "netRemote.nav.depth"
+    const val NAV_NUM_ITEMS = "netRemote.nav.numItems"
     const val NAV_NAVIGATE = "netRemote.nav.action.navigate"
     const val NAV_SELECT_ITEM = "netRemote.nav.action.selectItem"
     const val NAV_SEARCH_TERM = "netRemote.nav.searchTerm"
@@ -240,6 +248,12 @@ private val SECRET_NODES = Regex("passphrase|setssid|formdata|encformdata", Rege
 /** Höchstens so viele Knoten je GET_MULTIPLE – lange Anfragen mögen manche Radios nicht. */
 private const val MULTIPLE_MAX = 10
 
+// A busy receiver must not trigger a fallback to a burst of individual GETs.
+internal fun batchUnsupported(code: Int) = code == 400 || code == 404 || code == 405 || code == 501
+
+// The station browser loads more at the end of the list. Other lists (e.g. presets) need their full budget.
+internal fun pageLimit(node: String) = if (node == Nodes.NAV_LIST) 4 else 20
+
 /**
  * Minimaler Client für die Radio-Schnittstelle.
  * Jede Anfrage trägt die PIN mit, damit keine Sitzung nötig ist
@@ -248,10 +262,10 @@ private const val MULTIPLE_MAX = 10
 class FsApiClient(val host: String, private val pin: String) {
 
     private val base = "http://$host/fsapi"
-    private val mutex = Mutex() // die Geräte mögen keine parallelen Anfragen
 
     /** Ältere Radios kennen GET_MULTIPLE nicht; dann einzeln fragen. */
-    private var multipleSupported = true
+    private val batch = BatchSupport()
+    internal val multipleSupported get() = batch.supported
 
     /** Knoten, die dieses Radio gar nicht hat (HTTP 404) – beim Einzelabfragen überspringen. */
     private val missing: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf())
@@ -269,18 +283,14 @@ class FsApiClient(val host: String, private val pin: String) {
             val result = mutableMapOf<String, String>()
             for (chunk in nodes.chunked(MULTIPLE_MAX)) {
                 val query = chunk.joinToString("") { "&node=${enc(it)}" }
-                val responses = try {
-                    request("GET_MULTIPLE", "", query, "")
-                } catch (e: WrongPinException) {
-                    throw e
-                } catch (ignored: FsApiException) {
-                    emptyList() // z. B. HTTP 400: kennt das Radio nicht
-                }
+                val responses = request("GET_MULTIPLE", "", query, "")
                 val byNode = responses.mapNotNull { r -> r.node?.let { it to r } }.toMap()
                 if (byNode.isEmpty()) {
-                    multipleSupported = false
+                    if (!batch.failed()) throw IOException("Combined read failed")
+                    DebugLog.d("GET_MULTIPLE unavailable, switching to individual reads")
                     break
                 }
+                batch.succeeded()
                 chunk.forEach { n -> byNode[n]?.text()?.let { result[n] = it } }
             }
             if (multipleSupported) return result
@@ -305,9 +315,11 @@ class FsApiClient(val host: String, private val pin: String) {
     suspend fun list(node: String, pageSize: Int = 50, strict: Boolean = false): List<FsItem> =
         listFrom(node, pageSize = pageSize, strict = strict).items
 
-    /** Part of a long list. Continue after [start] with the [FsList.next] of the previous part. */
-    suspend fun listFrom(node: String, start: Int = -1, pageSize: Int = 50, strict: Boolean = false): FsList {
-        val result = readPages(start, strict = strict) {
+    /** Part of a long list. Continue after [start] with the [FsList.next] and the keys ([known]) of the previous parts. */
+    suspend fun listFrom(
+        node: String, start: Int = -1, pageSize: Int = 50, strict: Boolean = false, known: Set<Int> = emptySet(),
+    ): FsList {
+        val result = readPages(start, maxPages = pageLimit(node), strict = strict, known = known.takeIf { node == Nodes.NAV_LIST }) {
             call("LIST_GET_NEXT", node, extra = "&maxItems=$pageSize", pathSuffix = "/$it")
         }
         if (result.next != null || result.stuck) DebugLog.d("list $node incomplete: ${result.items.size} items, next=${result.next}")
@@ -322,26 +334,28 @@ class FsApiClient(val host: String, private val pin: String) {
     ): FsResponse = request(op, "/$node$pathSuffix", "", extra).firstOrNull()
         ?: FsResponse("FS_NODE_DOES_NOT_EXIST", null, emptyList(), true).also { if (op == "GET") missing += node }
 
-    private suspend fun request(op: String, path: String, query: String, extra: String): List<FsResponse> = mutex.withLock {
+    private suspend fun request(op: String, path: String, query: String, extra: String): List<FsResponse> = RadioRequests.run(host) {
         withContext(Dispatchers.IO) {
             val url = URL("$base/$op$path?pin=${enc(pin)}$query$extra")
             val conn = url.openConnection() as HttpURLConnection
             conn.connectTimeout = 3000
             conn.readTimeout = 6000
+            conn.closeAfterReply()
             val logged = "$op$path$query" + if (SECRET_NODES.containsMatchIn(path)) "&value=…" else extra
             try {
                 val code = conn.responseCode
-                val result = when (code) {
-                    200 -> conn.inputStream.use { parse(it) }
-                    403 -> throw WrongPinException()
-                    404 -> emptyList()
-                    else -> throw FsApiException(R.string.error_http, code)
+                val result = when {
+                    code == 200 -> conn.inputStream.use { parse(it) }
+                    code == 403 -> throw WrongPinException()
+                    code == 404 || (op == "GET_MULTIPLE" && batchUnsupported(code)) -> emptyList()
+                    else -> throw RadioHttpException(code)
                 }
                 DebugLog.d("$logged -> HTTP $code ${result.joinToString { it.status }}")
                 result
             } catch (e: IOException) {
                 // Exception messages can contain the full URL, including the PIN and form data.
-                DebugLog.d("$logged -> ${e.javaClass.simpleName}")
+                val reason = if (e.cause is XmlPullParserException) "Invalid XML" else e.javaClass.simpleName
+                DebugLog.d("$logged -> $reason")
                 throw e
             } finally {
                 conn.disconnect()
@@ -353,37 +367,50 @@ class FsApiClient(val host: String, private val pin: String) {
 
     private fun parse(input: InputStream): List<FsResponse> {
         val p = Xml.newPullParser()
-        p.setInput(input, null)
-        return parseResponses(p)
+        return try {
+            p.setInput(input, null)
+            parseResponses(p)
+        } catch (e: XmlPullParserException) {
+            throw IOException(null, e)
+        }
     }
 }
 
 /** [next] is set if the list continues after these items. [stuck] means there is more, but the radio cannot continue. */
 data class FsList(val items: List<FsItem>, val next: Int? = null, val stuck: Boolean = false)
 
-/** Read up to [maxPages] pages. A radio that repeats a page or omits its keys must not cause duplicates or a loop. */
+/**
+ * Read up to [maxPages] pages. A radio that repeats a page or omits its keys must not cause duplicates or a loop.
+ * With [known], a page is rejected if it contains any of these keys or one that was read before.
+ */
 internal suspend fun readPages(
     start: Int = -1,
     maxPages: Int = 20,
     strict: Boolean = false,
+    known: Set<Int>? = null,
     fetch: suspend (Int) -> FsResponse,
 ): FsList {
     val all = mutableListOf<FsItem>()
     val seen = mutableSetOf(start)
+    val read = known?.plus(start)?.toMutableSet()
     var cursor = start
     repeat(maxPages) {
         val r = fetch(cursor)
-        if (r.status == "FS_LIST_END") return FsList(all)
-        if (r.status != "FS_OK") {
+        val end = r.status == "FS_LIST_END"
+        if (!end && r.status != "FS_OK") {
             if (strict) throw IOException("List not readable (${r.status})")
             // An unreadable first page means that there is no list. Later ones can be tried again.
             return FsList(all, next = cursor.takeIf { it != -1 })
         }
         if (r.items.isEmpty()) return FsList(all)
+        // Keys need not rise: DAB lists are sorted by name, so only a repeated key shows an old or overlapping page.
+        val keys = r.items.map { it.key }.filter { it >= 0 }
+        if (read != null && keys.any { it in read }) return FsList(all, stuck = true)
+        read?.addAll(keys)
         val last = r.items.lastOrNull { it.key >= 0 }?.key
         if (last != null && !seen.add(last)) return FsList(all, stuck = !r.listEnd)
         all += r.items
-        if (r.listEnd) return FsList(all)
+        if (end || r.listEnd) return FsList(all)
         cursor = last ?: return FsList(all, stuck = true)
     }
     return FsList(all, next = cursor)

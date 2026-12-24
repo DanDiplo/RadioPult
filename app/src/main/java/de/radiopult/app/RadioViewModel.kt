@@ -1295,7 +1295,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
     fun loadMore() = browseTask { c ->
         val start = browse.next ?: return@browseTask
         val page = try {
-            c.listFrom(Nodes.NAV_LIST, start)
+            c.listFrom(Nodes.NAV_LIST, start, known = browse.items.mapTo(mutableSetOf()) { it.key })
         } catch (e: IOException) {
             // Keep the entries already shown
             if (client === c) notice = describe(e, R.string.error_list_load)

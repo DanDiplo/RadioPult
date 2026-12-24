@@ -28,6 +28,19 @@ class ReadPagesTest {
         assertFalse(rest.stuck)
     }
 
+    @Test fun stationBrowserPausesAfterFourPagesAndLoadMoreResumes() = runBlocking {
+        var requests = 0
+        val fetch = radio(201)
+        val limit = pageLimit(Nodes.NAV_LIST)
+        val first = readPages(maxPages = limit) { requests++; fetch(it) }
+        assertEquals(4, requests)
+        assertEquals((0..199).toList(), first.items.map { it.key })
+        val next = readPages(start = first.next!!, maxPages = limit, fetch = fetch)
+        assertEquals(listOf(200), next.items.map { it.key })
+        assertNull(next.next)
+        assertEquals(20, pageLimit(Nodes.PRESETS))
+    }
+
     @Test fun shortAndEmptyListsAreComplete() = runBlocking {
         assertEquals(FsList(emptyList()), readPages(fetch = radio(0)))
         for (size in listOf(1, 50, 51, 120)) {
@@ -35,6 +48,36 @@ class ReadPagesTest {
             assertEquals(size, list.items.size)
             assertTrue(list.next == null && !list.stuck)
         }
+    }
+
+    @Test fun finalStatusRetainsAnyItemsInThatResponse() = runBlocking {
+        val list = readPages(known = emptySet()) { cursor ->
+            if (cursor < 0) page(0..49) else page(50..57, status = "FS_LIST_END")
+        }
+        assertEquals((0..57).toList(), list.items.map { it.key })
+        assertNull(list.next)
+    }
+
+    @Test fun loadMoreRejectsOldOrOverlappingPagesEvenWithEndMarker() = runBlocking {
+        for (range in listOf(0..49, 50..99, 99..148)) {
+            val next = readPages(start = 99, known = (0..99).toSet()) { page(range, end = true) }
+            assertEquals(FsList(emptyList(), stuck = true), next)
+        }
+    }
+
+    @Test fun listsSortedByNameHaveKeysInAnyOrder() = runBlocking {
+        // The Quadriga ends the first pages of its DAB list with the keys 209 and 202
+        val keys = (0..229).map { (it * 137 + 209) % 230 }
+        val fetch: suspend (Int) -> FsResponse = { start ->
+            val from = if (start < 0) 0 else keys.indexOf(start) + 1
+            page(keys.drop(from).take(50), end = from + 50 >= keys.size)
+        }
+        val first = readPages(maxPages = 4, known = emptySet(), fetch = fetch)
+        assertEquals(keys.take(200), first.items.map { it.key })
+        assertFalse(first.stuck)
+        val rest = readPages(start = first.next!!, known = keys.take(200).toSet(), fetch = fetch)
+        assertEquals(keys.drop(200), rest.items.map { it.key })
+        assertTrue(rest.next == null && !rest.stuck)
     }
 
     @Test fun repeatedPageEndsWithoutDuplicates() = runBlocking {
