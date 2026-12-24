@@ -383,4 +383,8 @@
     <string name="list_more">Mehr laden</string>
     <string name="error_favorites_changed">Die Favoriten haben sich geändert. Prüfe die Liste und versuche es noch einmal.</string>
     <string name="preset_tuning">Sender wird eingestellt und gespeichert…</string>
+    <string name="source_preview">Vorschau, nicht eingeschaltet</string>
+    <string name="source_preview_hint">Das Radio bleibt bei %1$s, bis du einen Favoriten wählst oder zu %2$s wechselst.</string>
+    <string name="source_switch">Zu %1$s wechseln</string>
+    <string name="preset_switching">Quelle wird gewechselt…</string>
 </resources>

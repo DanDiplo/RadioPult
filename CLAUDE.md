@@ -46,6 +46,7 @@ adb logcat -s RadioPult          # live radio requests and responses
 - `connect` changes no state until every read has succeeded, so an attempt can be cancelled. After two failed reads in a row `ui.reconnecting` is set: the values are the last known ones and controls are locked. A missing power state counts as a failed read, not as standby.
 - `listFrom` returns long lists in parts (`FsList.next`), and `list` only the first part.
 - After a source change or favorites edit the radio may return an old or partial favorites list. `PresetTracker` has it re-read until two reads agree, and can make the radio rebuild it by toggling `NAV_STATE` 0 then 1. That toggle also resets the position in an open station list.
+- The radio only lists favorites of its current source. `RememberedFavorites` keeps the last confirmed list per radio and source, so `chooseSource` can show another source (`previewUi`) without switching. The list may be outdated: `playRemembered` switches, reads the real list and only plays a slot with the same name and address.
 
 ### Navigation
 
