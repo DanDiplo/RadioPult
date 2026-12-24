@@ -364,4 +364,13 @@
     <string name="dns_primary">DNS server</string>
     <string name="dns_secondary">Second DNS server (optional)</string>
     <string name="error_ip_invalid">“%1$s” is not a valid address.</string>
+    <string name="reconnecting">Reconnecting…</string>
+    <string name="connect_failed">Couldn\'t connect. Tap to try again.</string>
+    <string name="connect_failed_pin">PIN not accepted. Tap to enter it.</string>
+    <string name="list_partial">This list is longer. Shown so far: %1$d</string>
+    <string name="list_stuck">The radio did not return the whole list. Shown: %1$d</string>
+    <string name="list_more">Load more</string>
+    <string name="error_favorites_changed">The favorites have changed. Check the list and try again.</string>
+    <string name="preset_busy">Updating favorites…</string>
+    <string name="preset_tuning">Tuning and saving…</string>
 </resources>

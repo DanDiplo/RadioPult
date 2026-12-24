@@ -529,7 +529,7 @@ fun ClockScreen(vm: RadioViewModel, onBack: () -> Unit) {
             title = { Text(stringResource(R.string.time_zone)) },
             text = {
                 LazyColumn {
-                    items(s.timeZones, key = { it.key }) { zone ->
+                    items(s.timeZones) { zone ->
                         val selected = if (s.timeZone.isNullOrEmpty()) zone.offset == s.utcOffset else zone.region == s.timeZone
                         Row(
                             Modifier

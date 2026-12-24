@@ -46,6 +46,7 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Radio
 import androidx.compose.material3.AlertDialog
+import de.radiopult.app.BrowseUi
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
@@ -115,6 +116,9 @@ fun BrowseScreen(vm: RadioViewModel, onBack: () -> Unit) {
 
     val goBack = { if (!vm.browseUp()) onBack() }
     val shown = if (filter.isBlank()) b.items else b.items.filter { it.name.contains(filter.trim(), ignoreCase = true) }
+    val names = remember(b.items) { b.items.filter { it.playable }.groupingBy { it.name.lowercase() }.eachCount() }
+    val keys = remember(b.items) { b.items.groupingBy { it.key }.eachCount() }
+    val presets = remember(s.presets) { s.validPresets() }
 
     SubScreen(
         vm,
@@ -128,18 +132,19 @@ fun BrowseScreen(vm: RadioViewModel, onBack: () -> Unit) {
                 }) { Icon(Icons.Filled.FilterList, contentDescription = stringResource(R.string.browse_filter)) }
             }
             if (isDab) {
-                IconButton(onClick = vm::dabScan, enabled = !b.scanning) {
+                IconButton(onClick = vm::dabScan, enabled = !b.scanning && !vm.changingPreset) {
                     Icon(Icons.Filled.SettingsInputAntenna, contentDescription = stringResource(R.string.browse_scan))
                 }
             }
-            IconButton(onClick = vm::openBrowser, enabled = !b.loading) {
+            IconButton(onClick = vm::openBrowser, enabled = !b.loading && !vm.changingPreset) {
                 Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.reload))
             }
         },
         bottomBar = { if (s.station.isNotEmpty()) MiniPlayer(s, onPlayStop = vm::playStop) },
     ) { pad ->
         Column(Modifier.fillMaxSize().padding(pad)) {
-            if (b.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (b.loading || vm.changingPreset) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (vm.changingPreset) HintText(stringResource(vm.presetBusyText))
             if (b.path.isNotEmpty()) {
                 Text(
                     b.path.joinToString(" › "),
@@ -202,18 +207,20 @@ fun BrowseScreen(vm: RadioViewModel, onBack: () -> Unit) {
                     if (b.description.isNotBlank() || b.releaseDate != null) {
                         item(key = "description") { DescriptionCard(b.description, b.releaseDate) }
                     }
-                    itemsIndexed(shown, key = { _, it -> it.key }) { index, item ->
+                    itemsIndexed(shown, key = { i, item ->
+                        if (keys[item.key] == 1) item.key else "duplicate-${item.key}-$i"
+                    }) { index, item ->
                         val playable = !item.folder && !item.search && !item.form && !item.message
                         NavRow(
                             item = item,
                             shape = groupShape(index, shown.lastIndex),
                             station = isStationList,
-                            playing = playable && item.name.equals(s.station, ignoreCase = true),
-                            enabled = !b.loading,
+                            playing = playable && names[item.name.lowercase()] == 1 && item.name.equals(s.station, ignoreCase = true),
+                            enabled = !b.loading && !vm.changingPreset && !s.reconnecting && item.key >= 0 && keys[item.key] == 1,
                             onClick = { if (item.search) searchIn = item else vm.openItem(item) },
                             // Favoriten nur, wenn das Radio für diese Quelle Speicherplätze meldet
-                            favorite = if (playable && s.presets.isNotEmpty()) {
-                                s.presets.any { it.name.equals(item.name, ignoreCase = true) }
+                            favorite = if (playable && presets.isNotEmpty()) {
+                                presets.any { it.name.equals(item.name, ignoreCase = true) }
                             } else {
                                 null
                             },
@@ -221,6 +228,7 @@ fun BrowseScreen(vm: RadioViewModel, onBack: () -> Unit) {
                             onMore = if (item.contextMenu) ({ vm.openContextMenu(item) }) else null,
                         )
                     }
+                    if (b.next != null || b.stuck) item(key = "continuation") { ListContinuation(b, onMore = vm::loadMore) }
                 }
             }
         }
@@ -229,7 +237,7 @@ fun BrowseScreen(vm: RadioViewModel, onBack: () -> Unit) {
     favoriteFor?.let { item ->
         PresetPickerDialog(
             item = item,
-            presets = s.presets,
+            presets = presets,
             onDismiss = { favoriteFor = null },
             onPick = { slot ->
                 favoriteFor = null
@@ -271,6 +279,19 @@ fun BrowseScreen(vm: RadioViewModel, onBack: () -> Unit) {
                 vm.search(item, term)
             },
         )
+    }
+}
+
+/** Tell the user when entries are missing, which also limits the filter. */
+@Composable
+private fun ListContinuation(b: BrowseUi, onMore: () -> Unit) {
+    if (b.next == null && !b.stuck) return
+    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        HintText(
+            if (b.next != null) stringResource(R.string.list_partial, b.items.size)
+            else stringResource(R.string.list_stuck, b.items.size),
+        )
+        if (b.next != null) TextButton(onClick = onMore, enabled = !b.loading) { Text(stringResource(R.string.list_more)) }
     }
 }
 
@@ -524,9 +545,10 @@ private fun MiniPlayer(s: RadioUi, onPlayStop: () -> Unit) {
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(s.station, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (s.artist.isNotEmpty()) {
+                val info = if (s.reconnecting) stringResource(R.string.reconnecting) else s.artist
+                if (info.isNotEmpty()) {
                     Text(
-                        s.artist,
+                        info,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -534,7 +556,7 @@ private fun MiniPlayer(s: RadioUi, onPlayStop: () -> Unit) {
                     )
                 }
             }
-            FilledIconButton(onClick = onPlayStop) {
+            FilledIconButton(onClick = onPlayStop, enabled = !s.reconnecting) {
                 Icon(
                     if (s.playing) Icons.Filled.Stop else Icons.Filled.PlayArrow,
                     contentDescription = if (s.playing) stringResource(R.string.stop) else stringResource(R.string.play),

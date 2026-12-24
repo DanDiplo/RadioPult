@@ -69,9 +69,11 @@ fun DevicesScreen(vm: RadioViewModel, onSetup: () -> Unit) {
 
     /** Mit gespeicherter PIN direkt verbinden; nur beim ersten Mal oder wenn es nicht klappt nach der PIN fragen. */
     fun open(device: RadioDevice) {
+        val wrongPin = vm.connectFailure?.takeIf { it.host == device.host }?.wrongPin == true
         vm.clearError()
-        if (vm.hasSavedPin(device.host)) {
-            vm.connect(device, vm.savedPin(device.host)) { pinFor = device }
+        if (vm.hasSavedPin(device.host) && !wrongPin) {
+            // Eine andere PIN hilft nicht, wenn das Radio gar nicht antwortet
+            vm.connect(device, vm.savedPin(device.host)) { if (it) pinFor = device }
         } else {
             pinFor = device
         }
@@ -145,10 +147,23 @@ fun DevicesScreen(vm: RadioViewModel, onSetup: () -> Unit) {
                                 }
                             },
                             headlineContent = { Text(device.name, style = MaterialTheme.typography.titleMedium) },
-                            supportingContent = { Text(device.host) },
+                            supportingContent = {
+                                Column {
+                                    Text(device.host)
+                                    vm.connectFailure?.takeIf { it.host == device.host && pinFor == null }?.let {
+                                        Text(
+                                            stringResource(if (it.wrongPin) R.string.connect_failed_pin else R.string.connect_failed),
+                                            color = MaterialTheme.colorScheme.error,
+                                        )
+                                    }
+                                }
+                            },
                             trailingContent = {
                                 if (vm.connectingHost == device.host && pinFor == null) {
-                                    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                                        TextButton(onClick = vm::cancelConnect) { Text(stringResource(R.string.cancel)) }
+                                    }
                                 } else {
                                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
                                 }
@@ -186,6 +201,7 @@ fun DevicesScreen(vm: RadioViewModel, onSetup: () -> Unit) {
             error = vm.connectError,
             onDismiss = {
                 pinFor = null
+                vm.cancelConnect()
                 vm.clearError()
             },
             onConnect = { pin -> vm.connect(device, pin) },
@@ -295,7 +311,7 @@ private fun PinDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !connecting) { Text(stringResource(R.string.cancel)) }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
         },
     )
 }

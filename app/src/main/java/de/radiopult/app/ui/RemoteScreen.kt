@@ -57,6 +57,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
@@ -216,7 +217,7 @@ private fun RemoteMain(
                         }
                     }
                     if (s.connected && s.power) {
-                        FilledTonalIconButton(onClick = vm::togglePower) {
+                        FilledTonalIconButton(onClick = vm::togglePower, enabled = !s.reconnecting) {
                             Icon(Icons.Filled.PowerSettingsNew, contentDescription = stringResource(R.string.power_off))
                         }
                     }
@@ -257,7 +258,11 @@ private fun RemoteMain(
             ) {
                 s.error?.let { ErrorBanner(it) }
                 PlayerCard(vm)
-                if (s.modes.isNotEmpty()) {
+                if (vm.changingPreset) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text(stringResource(vm.presetBusyText))
+                }
+                if (s.modes.isNotEmpty() && !vm.changingPreset && !s.reconnecting) {
                     SourcesRow(
                         s,
                         localActive = LocalPlayer.ui.active && LocalPlayer.ui.radioHost == vm.current?.host,
@@ -267,7 +272,7 @@ private fun RemoteMain(
                         onLocalMusic = onLocalMusic,
                     )
                 }
-                PresetsGrid(s, onSelect = vm::selectPreset, onEdit = onFavorites)
+                PresetsGrid(s, enabled = !vm.changingPreset && !s.reconnecting, onSelect = vm::selectPreset, onEdit = onFavorites)
                 Spacer(Modifier.height(8.dp))
             }
         }
@@ -317,8 +322,10 @@ private fun StandbyPane(modifier: Modifier, error: String?, onPowerOn: () -> Uni
 @Composable
 private fun PlayerCard(vm: RadioViewModel) {
     val s = vm.ui
-    val local = LocalPlayer.ui.takeIf { it.playsOn(vm.current?.host, s.modeKey) }?.track
-    val modeLabel = if (local != null) stringResource(R.string.local_music) else s.mode?.label.orEmpty()
+    val local = LocalPlayer.ui.takeIf { it.playsOn(s.host, s.modeKey) }?.track
+    val source = if (local != null) stringResource(R.string.local_music) else s.mode?.label.orEmpty()
+    val modeLabel = listOf(source, if (s.reconnecting) stringResource(R.string.reconnecting) else "")
+        .filter { it.isNotEmpty() }.joinToString(" · ")
     Surface(
         shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -378,7 +385,7 @@ private fun PlayerCard(vm: RadioViewModel) {
             }
             if (s.isFm && s.fmRange != null && s.frequency != null) {
                 Spacer(Modifier.height(8.dp))
-                TuningRow(s.frequency, s.fmRange, onTune = vm::setFrequency, onStep = vm::stepFrequency)
+                TuningRow(s.frequency, s.fmRange, enabled = !vm.changingPreset && !s.reconnecting, onTune = vm::setFrequency, onStep = vm::stepFrequency)
             }
             Spacer(Modifier.height(20.dp))
             Row(
@@ -389,7 +396,7 @@ private fun PlayerCard(vm: RadioViewModel) {
                 // UKW: vor/zurück sucht den nächsten Sender
                 val canSkip = local != null || s.canSkip
                 if (canSkip) {
-                    FilledTonalIconButton(onClick = vm::previous, modifier = Modifier.size(56.dp)) {
+                    FilledTonalIconButton(onClick = vm::previous, enabled = !vm.changingPreset && !s.reconnecting, modifier = Modifier.size(56.dp)) {
                         Icon(
                             if (s.isFm) Icons.Filled.FastRewind else Icons.Filled.SkipPrevious,
                             contentDescription = stringResource(if (s.isFm) R.string.fm_seek_down else R.string.previous),
@@ -399,6 +406,7 @@ private fun PlayerCard(vm: RadioViewModel) {
                 }
                 FilledIconButton(
                     onClick = vm::playStop,
+                    enabled = !s.reconnecting,
                     modifier = Modifier.width(112.dp).height(72.dp),
                     shape = RoundedCornerShape(24.dp),
                 ) {
@@ -409,7 +417,7 @@ private fun PlayerCard(vm: RadioViewModel) {
                     )
                 }
                 if (canSkip) {
-                    FilledTonalIconButton(onClick = vm::next, modifier = Modifier.size(56.dp)) {
+                    FilledTonalIconButton(onClick = vm::next, enabled = !vm.changingPreset && !s.reconnecting, modifier = Modifier.size(56.dp)) {
                         Icon(
                             if (s.isFm) Icons.Filled.FastForward else Icons.Filled.SkipNext,
                             contentDescription = stringResource(if (s.isFm) R.string.fm_seek_up else R.string.skip_next),
@@ -422,7 +430,7 @@ private fun PlayerCard(vm: RadioViewModel) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally)) {
                     if (s.canShuffle) {
                         val on = s.shuffle == true
-                        IconToggleButton(checked = on, onCheckedChange = { vm.toggleShuffle() }) {
+                        IconToggleButton(checked = on, onCheckedChange = { vm.toggleShuffle() }, enabled = !s.reconnecting) {
                             Icon(
                                 if (on) Icons.Filled.ShuffleOn else Icons.Filled.Shuffle,
                                 contentDescription = stringResource(if (on) R.string.shuffle_on else R.string.shuffle_off),
@@ -432,7 +440,7 @@ private fun PlayerCard(vm: RadioViewModel) {
                     }
                     if (s.canRepeat) {
                         val r = s.repeat ?: 0
-                        IconToggleButton(checked = r != 0, onCheckedChange = { vm.cycleRepeat() }) {
+                        IconToggleButton(checked = r != 0, onCheckedChange = { vm.cycleRepeat() }, enabled = !s.reconnecting) {
                             Icon(
                                 when (r) {
                                     1 -> Icons.Filled.RepeatOn
@@ -465,13 +473,13 @@ private fun PlayerCard(vm: RadioViewModel) {
 private fun SeekRow(s: RadioUi, onSeek: (Long) -> Unit) {
     val duration = s.durationMs ?: return
     var now by remember { mutableStateOf(SystemClock.elapsedRealtime()) }
-    LaunchedEffect(s.positionReadAt, s.playing) {
-        while (s.playing) {
+    LaunchedEffect(s.positionReadAt, s.playing, s.buffering, s.reconnecting) {
+        while (s.playing && !s.buffering && !s.reconnecting) {
             now = SystemClock.elapsedRealtime()
             delay(1000)
         }
     }
-    val elapsed = if (s.playing) (now - s.positionReadAt).coerceAtLeast(0) else 0
+    val elapsed = if (s.playing && !s.buffering) (now - s.positionReadAt).coerceAtLeast(0) else 0
     val position = ((s.positionMs ?: 0) + elapsed).coerceIn(0, duration)
     var dragging by remember { mutableStateOf<Float?>(null) }
     val shown = dragging?.toLong() ?: position
@@ -495,10 +503,10 @@ private fun SeekRow(s: RadioUi, onSeek: (Long) -> Unit) {
 
 /** UKW-Frequenz: in Rasterschritten oder per Schieber einstellen. */
 @Composable
-private fun TuningRow(frequency: Int, range: FmRange, onTune: (Int) -> Unit, onStep: (Int) -> Unit) {
+private fun TuningRow(frequency: Int, range: FmRange, enabled: Boolean, onTune: (Int) -> Unit, onStep: (Int) -> Unit) {
     var dragging by remember { mutableStateOf<Float?>(null) }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = { onStep(-1) }) {
+        IconButton(onClick = { onStep(-1) }, enabled = enabled) {
             Icon(Icons.Filled.Remove, contentDescription = stringResource(R.string.fm_step_down))
         }
         Slider(
@@ -509,9 +517,10 @@ private fun TuningRow(frequency: Int, range: FmRange, onTune: (Int) -> Unit, onS
                 dragging = null
             },
             valueRange = range.lower.toFloat()..range.upper.toFloat(),
+            enabled = enabled,
             modifier = Modifier.weight(1f),
         )
-        IconButton(onClick = { onStep(1) }) {
+        IconButton(onClick = { onStep(1) }, enabled = enabled) {
             Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.fm_step_up))
         }
     }
@@ -558,7 +567,7 @@ private fun VolumeRow(s: RadioUi, onVolume: (Int) -> Unit, onMute: () -> Unit) {
     var dragging by remember { mutableStateOf<Float?>(null) }
     val shown = dragging ?: s.volume.toFloat()
     Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onMute) {
+        IconButton(onClick = onMute, enabled = !s.reconnecting) {
             Icon(
                 if (s.muted || s.volume == 0) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
                 contentDescription = if (s.muted) stringResource(R.string.unmute) else stringResource(R.string.mute),
@@ -572,6 +581,7 @@ private fun VolumeRow(s: RadioUi, onVolume: (Int) -> Unit, onMute: () -> Unit) {
                 dragging = null
             },
             valueRange = 0f..s.volumeMax.toFloat(),
+            enabled = !s.reconnecting,
             modifier = Modifier.weight(1f),
         )
         Text(
@@ -645,8 +655,8 @@ private fun SourcesRow(
 
 /** Favoriten als Tastenfeld wie am Radio: zwei Spalten, mehr Sender ohne Scrollen sichtbar. */
 @Composable
-private fun PresetsGrid(s: RadioUi, onSelect: (Preset) -> Unit, onEdit: () -> Unit) {
-    val stored = s.presets.filterNot { it.empty }
+private fun PresetsGrid(s: RadioUi, enabled: Boolean, onSelect: (Preset) -> Unit, onEdit: () -> Unit) {
+    val stored = remember(s.presets) { s.validPresets().filterNot { it.empty } }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionHeader(stringResource(R.string.favorites)) {
             if (s.presets.isNotEmpty()) {
@@ -665,7 +675,7 @@ private fun PresetsGrid(s: RadioUi, onSelect: (Preset) -> Unit, onEdit: () -> Un
         stored.chunked(2).forEach { pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 pair.forEach { preset ->
-                    PresetTile(preset, active = s.isPlaying(preset), onClick = { onSelect(preset) }, Modifier.weight(1f))
+                    PresetTile(preset, active = s.isPlaying(preset), enabled = enabled, onClick = { onSelect(preset) }, Modifier.weight(1f))
                 }
                 if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
@@ -674,10 +684,11 @@ private fun PresetsGrid(s: RadioUi, onSelect: (Preset) -> Unit, onEdit: () -> Un
 }
 
 @Composable
-private fun PresetTile(preset: Preset, active: Boolean, onClick: () -> Unit, modifier: Modifier) {
+private fun PresetTile(preset: Preset, active: Boolean, enabled: Boolean, onClick: () -> Unit, modifier: Modifier) {
     val cs = MaterialTheme.colorScheme
     Surface(
         onClick = onClick,
+        enabled = enabled,
         shape = RoundedCornerShape(20.dp),
         color = if (active) cs.primaryContainer else cs.surfaceContainer,
         contentColor = if (active) cs.onPrimaryContainer else cs.onSurface,

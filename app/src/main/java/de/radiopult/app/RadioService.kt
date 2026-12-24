@@ -26,7 +26,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -49,8 +51,11 @@ class RadioService : Service() {
         val power: Boolean = true,
         val playing: Boolean = false,
         val title: String = "",
+        /** The radio stopped answering; the rest is the last known state. */
+        val lost: Boolean = false,
         val text: String = "",
         val coverUrl: String? = null,
+        val buffering: Boolean = false,
         val volume: Int = 0,
         val canSkip: Boolean = true,
     )
@@ -147,10 +152,14 @@ class RadioService : Service() {
         return Target(host, LocalPlayer.pin, local.radioName)
     }
 
+    private var failedReads = 0
+
     private suspend fun read() {
         val t = target() ?: return
         val c = client?.takeIf { it.host == t.host } ?: FsApiClient(t.host, t.pin).also {
             client = it
+            state = State()
+            failedReads = 0
             volumeMax = runCatching { it.get(Nodes.VOLUME_STEPS)?.trim()?.toIntOrNull() }.getOrNull()?.minus(1)?.coerceAtLeast(1) ?: 32
             volumeProvider = null
         }
@@ -161,6 +170,8 @@ class RadioService : Service() {
                     Nodes.INFO_GRAPHIC, Nodes.VOLUME, Nodes.PLAY_CAPS,
                 ),
             )
+            if (target()?.host != t.host) return
+            failedReads = 0
             val status = v[Nodes.PLAY_STATUS]?.trim()?.toIntOrNull()
             val caps = v[Nodes.PLAY_CAPS]?.trim()?.toLongOrNull()?.let { PlayCaps(it) }
             val artist = v[Nodes.INFO_ARTIST]?.trim().orEmpty()
@@ -171,11 +182,16 @@ class RadioService : Service() {
                 title = v[Nodes.INFO_NAME]?.trim().orEmpty(),
                 text = listOf(artist, text).filter { it.isNotEmpty() }.distinct().joinToString(" – "),
                 coverUrl = v[Nodes.INFO_GRAPHIC]?.trim()?.takeIf { it.startsWith("http") },
+                buffering = status == 1 || status == 4,
                 volume = v[Nodes.VOLUME]?.trim()?.toIntOrNull() ?: state.volume,
                 canSkip = caps == null || caps.bits == 0L || caps.skipNext || caps.skipPrevious,
             )
         } catch (ignored: IOException) {
             // Radio gerade nicht erreichbar: letzten Stand weiter zeigen
+            currentCoroutineContext().ensureActive()
+            if (target()?.host != t.host) return
+            failedReads++
+            state = state.copy(lost = failedReads >= 2)
         }
         loadCover(state.coverUrl)
     }
@@ -217,16 +233,25 @@ class RadioService : Service() {
             canSkip = true
         } else {
             title = if (state.power) state.title.ifEmpty { t?.name.orEmpty() } else t?.name.orEmpty()
-            text = if (state.power) state.text else getString(R.string.notification_standby)
+            text = when {
+                state.lost -> getString(R.string.reconnecting)
+                state.power -> state.text
+                else -> getString(R.string.notification_standby)
+            }
             playing = state.power && state.playing
             canSkip = state.power && state.canSkip
         }
         var actions = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_STOP or PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_PAUSE
         if (canSkip) actions = actions or PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS
+        val playbackState = when {
+            !playing -> PlaybackState.STATE_STOPPED
+            local == null && (state.buffering || state.lost) -> PlaybackState.STATE_BUFFERING
+            else -> PlaybackState.STATE_PLAYING
+        }
         session.setPlaybackState(
             PlaybackState.Builder()
                 .setActions(actions)
-                .setState(if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_STOPPED, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f)
+                .setState(playbackState, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f)
                 .build(),
         )
         session.setMetadata(
@@ -320,6 +345,8 @@ class RadioService : Service() {
 
     private fun skip(next: Boolean) {
         if (LocalPlayer.ui.active) return if (next) LocalPlayer.next() else LocalPlayer.previous()
+        // Another station must not end up on the favorite being saved
+        if (presetBusy) return
         radioCommand { it.set(Nodes.PLAY_CONTROL, if (next) "3" else "4") }
     }
 
@@ -347,6 +374,9 @@ class RadioService : Service() {
 
         /** Weggewischt: erst beim nächsten Verbinden wieder zeigen. */
         private var dismissed = false
+
+        /** The app is changing favorites, possibly after tuning to the station to save. */
+        internal var presetBusy = false
 
         fun notificationEnabled(context: Context): Boolean =
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(PREF_NOTIFICATION, false)

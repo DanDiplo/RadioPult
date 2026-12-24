@@ -50,6 +50,8 @@ Not included (compared to UNDOK): alarms, firmware updates, Spotify Connect and 
 - The **PIN** is `1234` on most radios. You can find it on the radio under *Settings › Network › NetRemote PIN Setup*. Saved PINs stay on the phone and are left out of Android backups, so a new phone may ask for them again.
 - **New radio:** tap *New radio* in the device list. The radio must be in setup mode (new or after a factory reset, or on the radio *Network › Network wizard*). From Android 10 the app connects to the radio's setup Wi-Fi itself; on older phones connect to "Setup …" once in the Wi-Fi settings.
 - If the radio is not found automatically, look up its IP address on the radio (*Network › View settings*) or in your router and enter it manually.
+- If the radio stops answering, the app shows “Reconnecting…” and locks the controls until it is back. If connecting takes too long, tap **Cancel** in the device list.
+- Very long lists load in parts of about 1,000 entries. Tap **Load more** at the end. The filter only searches entries that are already loaded.
 
 ## Reporting a problem
 
@@ -212,6 +214,8 @@ Entwickler sehen dieselben Zeilen live mit `adb logcat -s RadioPult`.
 - Die **PIN** ist bei den meisten Geräten `1234`. Am Radio steht sie meist unter *Einstellungen › Netzwerk › NetRemote PIN-Einstellungen*. Gespeicherte PINs bleiben auf dem Handy und fehlen in Android-Backups. Ein neues Handy fragt deshalb eventuell noch einmal danach.
 - **Neues Radio:** In der Geräteliste auf „Neues Radio“ tippen. Das Radio muss im Setup-Modus sein (neu bzw. nach dem Zurücksetzen, oder am Radio *Netzwerk › Netzwerkassistent*). Ab Android 10 verbindet sich die App selbst mit dem Setup-WLAN, sonst einmal in den WLAN-Einstellungen mit „Setup …“ verbinden.
 - Wird das Radio nicht automatisch gefunden: IP-Adresse am Radio nachsehen (*Netzwerk › Einstellungen anzeigen*) oder im Router und manuell eingeben.
+- Antwortet das Radio nicht mehr, zeigt die App „Verbindung wird wiederhergestellt…“ und sperrt die Bedienung, bis es wieder da ist. Dauert das Verbinden zu lange, tippe in der Geräteliste auf **Abbrechen**.
+- Sehr lange Listen lädt die App in Teilen von etwa 1.000 Einträgen. Tippe am Ende auf **Mehr laden**. Der Filter durchsucht nur bereits geladene Einträge.
 
 ### Technik
 

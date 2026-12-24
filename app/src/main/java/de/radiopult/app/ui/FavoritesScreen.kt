@@ -14,7 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -65,6 +66,8 @@ fun FavoritesScreen(vm: RadioViewModel, onBack: () -> Unit) {
     val modeLabel = s.mode?.label.orEmpty()
     var confirmStore by remember { mutableStateOf<Preset?>(null) }
     var confirmDelete by remember { mutableStateOf<Preset?>(null) }
+    val keys = remember(s.presets) { s.presets.groupingBy { it.key }.eachCount() }
+    // Survives a rotation, so that typed text does not end up with another favorite
     var editing by rememberSaveable(stateSaver = PresetSaver) { mutableStateOf<Preset?>(null) }
     // Name und Adresse ändern nur, wo das Radio es erlaubt (bzw. nichts dazu meldet)
     val editable = s.presetsEditable != false
@@ -80,6 +83,10 @@ fun FavoritesScreen(vm: RadioViewModel, onBack: () -> Unit) {
         ) {
             item {
                 NowPlayingHint(s.station)
+                if (vm.changingPreset) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    HintText(stringResource(vm.presetBusyText))
+                }
                 Spacer(Modifier.height(16.dp))
             }
             if (s.presets.isEmpty()) {
@@ -90,18 +97,18 @@ fun FavoritesScreen(vm: RadioViewModel, onBack: () -> Unit) {
                     Spacer(Modifier.height(8.dp))
                 }
             }
-            items(s.presets, key = { it.key }) { slot ->
-                val index = s.presets.indexOf(slot)
+            itemsIndexed(s.presets, key = { i, p -> "${p.key}-$i" }) { index, slot ->
+                val valid = slot.key >= 0 && keys[slot.key] == 1 && !vm.changingPreset && !s.reconnecting
                 PresetSlot(
                     slot = slot,
                     shape = groupShape(index, s.presets.lastIndex),
-                    canStore = s.station.isNotEmpty() && !LocalPlayer.ui.playsOn(vm.current?.host, s.modeKey),
-                    canMoveUp = index > 0,
-                    canMoveDown = index < s.presets.lastIndex,
+                    canStore = valid && s.station.isNotEmpty() && !LocalPlayer.ui.playsOn(s.host, s.modeKey),
+                    canMoveUp = valid && index > 0 && keys[s.presets[index - 1].key] == 1,
+                    canMoveDown = valid && index < s.presets.lastIndex && keys[s.presets[index + 1].key] == 1,
                     onStore = { if (slot.empty) vm.storePreset(slot) else confirmStore = slot },
-                    onDelete = if (deletable) ({ confirmDelete = slot }) else null,
+                    onDelete = if (valid && deletable) ({ confirmDelete = slot }) else null,
                     onMove = if (movable) ({ delta -> vm.movePreset(slot, delta) }) else null,
-                    onEdit = if (!slot.empty && editable) ({ editing = slot }) else null,
+                    onEdit = if (valid && !slot.empty && editable) ({ editing = slot }) else null,
                 )
             }
         }

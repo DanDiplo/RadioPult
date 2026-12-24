@@ -302,21 +302,16 @@ class FsApiClient(val host: String, private val pin: String) {
      * Ganze Liste seitenweise lesen. Mit [strict] gilt eine Antwort ohne FS_OK/FS_LIST_END als Fehler
      * (IOException) statt als Listenende – sonst ist eine halbe Liste nicht von einer vollständigen zu unterscheiden.
      */
-    suspend fun list(node: String, pageSize: Int = 50, strict: Boolean = false): List<FsItem> {
-        val all = mutableListOf<FsItem>()
-        var start = -1
-        repeat(20) { // Sicherheitsgrenze: höchstens 20 Seiten
-            val r = call("LIST_GET_NEXT", node, extra = "&maxItems=$pageSize", pathSuffix = "/$start")
-            if (r.status == "FS_LIST_END") return all
-            if (r.status != "FS_OK") {
-                if (strict) throw IOException("List $node not readable (${r.status})")
-                return all
-            }
-            all += r.items
-            if (r.listEnd || r.items.isEmpty()) return all
-            start = r.items.last().key
+    suspend fun list(node: String, pageSize: Int = 50, strict: Boolean = false): List<FsItem> =
+        listFrom(node, pageSize = pageSize, strict = strict).items
+
+    /** Part of a long list. Continue after [start] with the [FsList.next] of the previous part. */
+    suspend fun listFrom(node: String, start: Int = -1, pageSize: Int = 50, strict: Boolean = false): FsList {
+        val result = readPages(start, strict = strict) {
+            call("LIST_GET_NEXT", node, extra = "&maxItems=$pageSize", pathSuffix = "/$it")
         }
-        return all
+        if (result.next != null || result.stuck) DebugLog.d("list $node incomplete: ${result.items.size} items, next=${result.next}")
+        return result
     }
 
     private suspend fun call(
@@ -361,6 +356,37 @@ class FsApiClient(val host: String, private val pin: String) {
         p.setInput(input, null)
         return parseResponses(p)
     }
+}
+
+/** [next] is set if the list continues after these items. [stuck] means there is more, but the radio cannot continue. */
+data class FsList(val items: List<FsItem>, val next: Int? = null, val stuck: Boolean = false)
+
+/** Read up to [maxPages] pages. A radio that repeats a page or omits its keys must not cause duplicates or a loop. */
+internal suspend fun readPages(
+    start: Int = -1,
+    maxPages: Int = 20,
+    strict: Boolean = false,
+    fetch: suspend (Int) -> FsResponse,
+): FsList {
+    val all = mutableListOf<FsItem>()
+    val seen = mutableSetOf(start)
+    var cursor = start
+    repeat(maxPages) {
+        val r = fetch(cursor)
+        if (r.status == "FS_LIST_END") return FsList(all)
+        if (r.status != "FS_OK") {
+            if (strict) throw IOException("List not readable (${r.status})")
+            // An unreadable first page means that there is no list. Later ones can be tried again.
+            return FsList(all, next = cursor.takeIf { it != -1 })
+        }
+        if (r.items.isEmpty()) return FsList(all)
+        val last = r.items.lastOrNull { it.key >= 0 }?.key
+        if (last != null && !seen.add(last)) return FsList(all, stuck = !r.listEnd)
+        all += r.items
+        if (r.listEnd) return FsList(all)
+        cursor = last ?: return FsList(all, stuck = true)
+    }
+    return FsList(all, next = cursor)
 }
 
 /**
