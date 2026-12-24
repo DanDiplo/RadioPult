@@ -795,7 +795,10 @@ private fun PresetTile(
             Spacer(Modifier.width(10.dp))
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("${preset.key + 1}", style = MaterialTheme.typography.labelMedium, color = cs.primary)
+                    Text(
+                        "${preset.key + 1}", style = MaterialTheme.typography.labelMedium,
+                        color = if (active) cs.onPrimaryContainer else cs.primary,
+                    )
                     if (active && playing) {
                         Spacer(Modifier.width(6.dp))
                         Icon(Icons.Filled.GraphicEq, stringResource(R.string.now_playing), Modifier.size(16.dp))

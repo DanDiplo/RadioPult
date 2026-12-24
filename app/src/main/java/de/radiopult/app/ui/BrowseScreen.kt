@@ -450,8 +450,7 @@ private fun NavRow(
                     else -> null
                 },
                 tint = when {
-                    playing -> cs.primary
-                    results -> cs.onPrimaryContainer
+                    highlighted -> cs.onPrimaryContainer
                     else -> cs.onSurfaceVariant
                 },
             )
@@ -476,7 +475,7 @@ private fun NavRow(
                     Icon(
                         if (favorite) Icons.Filled.Star else Icons.Filled.StarBorder,
                         contentDescription = stringResource(R.string.save_as_favorite),
-                        tint = if (favorite) cs.primary else cs.onSurfaceVariant,
+                        tint = if (highlighted) cs.onPrimaryContainer else if (favorite) cs.primary else cs.onSurfaceVariant,
                     )
                 }
             }
