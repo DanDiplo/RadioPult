@@ -5,11 +5,15 @@ import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
 
 enum class Palette { SYSTEM, OCEAN, CLASSIC }
 enum class Brightness { SYSTEM, LIGHT, DARK }
 
 class Appearance(context: Context) {
+    private val app = context.applicationContext
+    private val scope = MainScope()
     private val prefs = context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
     val dynamicAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
@@ -55,6 +59,7 @@ class Appearance(context: Context) {
     fun allowExternal(enabled: Boolean) {
         externalArt = enabled
         prefs.edit().putBoolean("external_art", enabled).apply()
+        if (!enabled) scope.launch { LearnedLogos.clear(app) }
     }
 
     fun select(value: Palette) {

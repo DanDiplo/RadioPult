@@ -5,7 +5,7 @@ import java.io.InputStream
 import java.net.URI
 import java.security.MessageDigest
 
-/** A receiver image can change with the song. It is never stored as a station logo. */
+/** A receiver image can change with the song. Only [LearnedLogos] may keep one as a station logo. */
 sealed interface Artwork {
     data class Live(val host: String, val url: String, val title: String, val artist: String, val text: String) : Artwork
     data class Local(val id: Long) : Artwork
@@ -19,6 +19,10 @@ fun radioImage(host: String, url: String?, title: String, artist: String, text: 
     if (!external && !uri.host.equals(host, ignoreCase = true)) return null
     return Artwork.Live(host, url, title, artist, text)
 }
+
+/** The radio's current image. */
+fun RadioUi.liveImage(external: Boolean) =
+    radioImage(host, coverUrl, station, if (coverDetail == null) artist else "", coverDetail ?: text, external)
 
 /** The radio's slot number can change. Prefer stream identity, then an unambiguous name within this radio/source. */
 fun RadioUi.logoFor(slot: Preset): Artwork.Logo? {

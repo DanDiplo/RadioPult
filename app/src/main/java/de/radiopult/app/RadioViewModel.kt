@@ -362,6 +362,8 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
 
     private val prefs = app.getSharedPreferences("radiopult", Context.MODE_PRIVATE)
     private val pins = PinStore(app)
+    private val logoWatch = LogoWatch()
+    private var learnedLogo: Pair<String, String>? = null
 
     val appearance = Appearance(app)
 
@@ -735,6 +737,28 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
             ?: if (ui.modeKey == mode) ui.presets else emptyList()
     }
 
+    /** Keep the station's image as the logo of the playing favorite, once per change of either. */
+    private fun learnLogo() {
+        val now = ui
+        val url = now.coverUrl?.takeIf(::isDirectoryLogo)
+        val settled = logoWatch.settled("${now.host}\u0000${now.modeKey}\u0000${now.station}", url)
+        val image = now.liveImage(appearance.externalArt)
+        if (!appearance.externalArt || image == null) {
+            learnedLogo = null
+            return
+        }
+        if (!settled) return
+        val logo = now.learnableLogo() ?: return
+        val found = logo.id to image.url
+        if (found == learnedLogo) return
+        learnedLogo = found
+        viewModelScope.launch {
+            val saved = LearnedLogos.learn(getApplication(), logo, image)
+            // A failed image is not requested again for a minute
+            if (saved) DebugLog.d("station logo saved") else if (learnedLogo == found) learnedLogo = null
+        }
+    }
+
     /** The radio may behave differently without a station, so the log notes each change. */
     private fun logPlayer(state: String) {
         if (state == loggedPlayer) return
@@ -867,6 +891,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
                 frequency = int(Nodes.FREQUENCY)?.takeIf { it > 0 },
                 currentPreset = int(Nodes.CURRENT_PRESET),
             )
+            if (status == 2) learnLogo()
             logPlayer("source=$modeId station=${if (station.isEmpty()) "none" else "loaded"} status=$status")
         } catch (e: IOException) {
             currentCoroutineContext().ensureActive()

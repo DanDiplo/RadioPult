@@ -27,7 +27,7 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** Shared by Compose and the media service. Only explicitly chosen logos live on disk. */
+/** Shared by Compose and the media service. Chosen logos are saved here, others by [LearnedLogos]. */
 object ArtworkStore {
     fun allowExternal(context: Context) =
         context.getSharedPreferences("appearance", Context.MODE_PRIVATE).getBoolean("external_art", false)
@@ -54,7 +54,7 @@ object ArtworkStore {
                             when (key) {
                                 is Artwork.Live -> liveImage(app, key)?.let { decode(it) }
                                 is Artwork.Local -> embedded(app, key.id)
-                                is Artwork.Logo -> file(app, key).openRead().use { it.readBounded(MAX_BYTES) }?.let { decode(it) }
+                                is Artwork.Logo -> chosen(app, key) ?: LearnedLogos.read(app, key)
                             }
                         }.getOrNull()
                     }
@@ -70,6 +70,18 @@ object ArtworkStore {
             }
         }
         return work.await()
+    }
+
+    private fun chosen(context: Context, key: Artwork.Logo) =
+        runCatching { file(context, key).openRead().use { it.readBounded(MAX_BYTES) }?.let { decode(it) } }.getOrNull()
+
+    /** Forget which logos exist, after some were learned or deleted. */
+    internal fun reloadLogos() = synchronized(this) {
+        cache.snapshot().keys.filterIsInstance<Artwork.Logo>().forEach { cache.remove(it) }
+        misses.snapshot().keys.filterIsInstance<Artwork.Logo>().forEach { misses.remove(it) }
+        // A load that has already begun must not bring the old state back
+        pending.keys.removeAll { it is Artwork.Logo }
+        Unit
     }
 
     private suspend fun liveImage(app: Context, key: Artwork.Live): ByteArray? {
@@ -144,7 +156,10 @@ object ArtworkStore {
     suspend fun save(context: Context, logo: Artwork.Logo, bitmap: Bitmap?) = withContext(Dispatchers.IO) {
         val key = logo.copy(query = null)
         val file = file(context, key)
-        if (bitmap == null) file.delete() else {
+        if (bitmap == null) {
+            // Without a chosen logo it is the learned one that the user wants to get rid of
+            if (chosen(context, key) != null) file.delete() else LearnedLogos.forget(context, key)
+        } else {
             val stream = file.startWrite()
             try {
                 check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream))

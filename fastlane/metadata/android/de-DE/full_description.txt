@@ -10,6 +10,7 @@
 <li>Abspielen/Stopp, Vor/Zurück, Zufall, Wiederholen, Spulen, Sender, Titel-Info und mehr Infos, Senderlogo</li>
 <li>UKW-Abstimmung mit Frequenzanzeige</li>
 <li>Favoriten: abrufen, aktuellen Sender oder einen Sender aus der Liste speichern, umbenennen, Stream-Adresse ändern, löschen, sortieren</li>
+<li>Auf Wunsch Logos von Internetradio-Favoriten nach dem Abspielen behalten</li>
 <li>Senderliste für Internetradio und DAB mit Suche und DAB-Suchlauf, CD-Titelliste, USB durchsuchen, Kontextmenüs und Anmeldeformulare</li>
 <li>Zuletzt besuchte Internetradio-Ordner in der Vorschau sehen, die Anzahl geladener Einträge prüfen und weitere laden. Die App erkennt wiederholte Ordner. Das Diagnoseprotokoll lässt sich auch ohne Verbindung aus der Geräteliste teilen.</li>
 <li>Multiroom-Gruppen und Stereopaare</li>
