@@ -25,7 +25,11 @@
     <string name="logo_unavailable">Logosuche nicht verfügbar. Versuche es später erneut.</string>
     <string name="logo_query">Öffentlicher Sendername</string>
     <string name="logo_local">Verwende ein Bild von diesem Handy oder suche ein Logo. Radio und Favoriten bleiben unverändert.</string>
+    <string name="broadcaster_logos">Logos der DAB-Sender</string>
+    <string name="broadcaster_logos_hint">Offizielle Logos für DAB-Sender direkt von Anbietern in deinem Land laden, derzeit in Deutschland und Großbritannien. Der laufende Sender wird zusätzlich an seiner Kennung über deinen DNS-Dienst erkannt (RadioDNS), sofern dein Radio sie meldet. Dafür ist Android 10 nötig. Anbieter sehen deine IP-Adresse.</string>
     <string name="recent_messages">Letzte Texte des Senders</string>
+    <string name="dab_station_id">DAB-Senderkennung</string>
+    <string name="dab_station_id_none">Wird von diesem Radio nicht gemeldet</string>
     <string name="automatic_logos">Automatische Senderlogos</string>
     <string name="automatic_logos_hint">Fehlende Logos für die DAB-Senderliste sowie für DAB- und Internetradio-Favoriten nach Namen suchen. Dabei werden Sendernamen, bei DAB auch dein Land, an Radio Browser gesendet und Bilder von anderen Websites geladen. Manuell gewählte Logos haben Vorrang.</string>
     <string name="external_art">Externe Bilder</string>

@@ -47,6 +47,10 @@ fun AppearanceDialog(settings: Appearance, onDismiss: () -> Unit) {
                     Option(R.string.theme_light, settings.brightness == Brightness.LIGHT) { settings.select(Brightness.LIGHT) }
                     Option(R.string.theme_dark, settings.brightness == Brightness.DARK) { settings.select(Brightness.DARK) }
                 }
+                ArtworkOption(
+                    R.string.broadcaster_logos, R.string.broadcaster_logos_hint,
+                    settings.broadcasterLogos, settings::allowBroadcasterLogos,
+                )
                 ArtworkOption(R.string.automatic_logos, R.string.automatic_logos_hint, settings.automaticLogos, settings::allowAutomaticLogos)
                 ArtworkOption(R.string.external_art, R.string.external_art_hint, settings.externalArt, settings::allowExternal)
             }

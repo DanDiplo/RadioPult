@@ -123,6 +123,7 @@ fun RemoteScreen(vm: RadioViewModel) {
     // nach dem Trennen oder im Standby zurück zur Fernbedienung
     val s = vm.ui
     val available = s.connected && s.power
+    LoadStationNames(s, vm.appearance)
     // Einstellungen (auch Multiroom) und Musik vom Handy gehen auch im Standby
     LaunchedEffect(available) {
         if (!available && page !in listOf(Page.SETTINGS, Page.MULTIROOM, Page.LOCAL_MUSIC)) page = Page.REMOTE
@@ -573,7 +574,7 @@ private fun DetailsDialog(s: RadioUi, d: TrackDetails, onDismiss: () -> Unit) {
                 val radio = isBroadcast(s.mode?.id)
                 val song = if (radio) s.currentSong()?.line.orEmpty() else ""
                 val recent = if (radio) s.broadcast.recent - song else emptyList()
-                if (d.empty && song.isEmpty() && recent.isEmpty()) HintText(stringResource(R.string.track_details_none))
+                if (d.empty && d.dabId == null && song.isEmpty() && recent.isEmpty()) HintText(stringResource(R.string.track_details_none))
                 listOf(
                     R.string.now_playing to song,
                     R.string.recent_messages to recent.joinToString("\n\n"),
@@ -583,6 +584,7 @@ private fun DetailsDialog(s: RadioUi, d: TrackDetails, onDismiss: () -> Unit) {
                     R.string.track_artist_info to d.artistDescription,
                     R.string.track_album_info to d.albumDescription,
                     R.string.track_provider to d.provider,
+                    R.string.dab_station_id to d.dabId?.ifEmpty { stringResource(R.string.dab_station_id_none) }.orEmpty(),
                 ).filter { it.second.isNotBlank() }.forEach { (label, value) ->
                     Column {
                         Text(stringResource(label), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)

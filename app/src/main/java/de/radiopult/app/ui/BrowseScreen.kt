@@ -52,6 +52,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import de.radiopult.app.Appearance
 import de.radiopult.app.Artwork
+import de.radiopult.app.BroadcasterLogos
 import de.radiopult.app.BrowseUi
 import de.radiopult.app.currentSong
 import de.radiopult.app.dabLogo
@@ -60,7 +61,6 @@ import de.radiopult.app.isFilterPage
 import de.radiopult.app.isInternetRadio
 import de.radiopult.app.line
 import de.radiopult.app.logoFor
-import de.radiopult.app.readableLabel
 import de.radiopult.app.stationMatchKey
 import de.radiopult.app.stationsEntry
 import androidx.compose.material3.AlertDialog
@@ -148,10 +148,11 @@ fun BrowseScreen(vm: RadioViewModel, onBack: () -> Unit) {
     }
 
     val goBack = { if (!vm.browseUp()) onBack() }
-    val shown = remember(b.items, filter, isDab) {
+    val index = BroadcasterLogos.index
+    val shown = remember(b.items, filter, index, isDab) {
         if (filter.isBlank()) b.items else b.items.filter {
             it.name.contains(filter.trim(), ignoreCase = true) ||
-                (isDab && it.playable && readableLabel(it.name).contains(filter.trim(), ignoreCase = true))
+                (isDab && it.playable && index.displayName(it.name).contains(filter.trim(), ignoreCase = true))
         }
     }
     val names = remember(b.items) { b.items.filter { it.playable }.groupingBy { stationMatchKey(it.name) }.eachCount() }

@@ -33,6 +33,8 @@ import de.radiopult.app.Appearance
 import de.radiopult.app.Artwork
 import de.radiopult.app.ArtworkStore
 import de.radiopult.app.AutomaticLogos
+import de.radiopult.app.BroadcasterLogos
+import de.radiopult.app.DabService
 import de.radiopult.app.RadioUi
 import de.radiopult.app.initials
 import de.radiopult.app.localmusic.LocalPlayer
@@ -47,7 +49,7 @@ internal fun PlaybackArt(s: RadioUi, size: Dp, settings: Appearance, onImage: (B
         ?: radioImage(s.host, s.coverUrl, s.station, if (s.coverDetail == null) s.artist else "", s.coverDetail ?: s.text, settings.externalArt)
     val logo = remember(s.host, s.modeKey, s.modes, s.power, s.currentPreset, s.presets, s.station) { s.playingLogo() }
     ArtworkTile(
-        local?.track?.title ?: stationLabel(s, s.station), size, current, if (local == null) logo else null,
+        local?.track?.title ?: stationLabel(s, s.station), size, current, if (local == null) logo else null, s.dabService,
         // Keep showing a station's image while it is loaded again
         shownAs = (current as? Artwork.Live)?.takeIf { s.coverDetail != null }?.copy(text = "") ?: current,
         onImage = onImage,
@@ -60,6 +62,8 @@ internal fun ArtworkTile(
     size: Dp,
     image: Artwork?,
     fallback: Artwork.Logo? = null,
+    /** Only known for the playing station. */
+    service: DabService? = null,
     /** The old picture stays visible until the new one is there, as long as this does not change. */
     shownAs: Artwork? = image,
     onImage: (Bitmap?) -> Unit = {},
@@ -70,11 +74,12 @@ internal fun ArtworkTile(
     var bitmap by remember(shownAs, fallback) { mutableStateOf<Bitmap?>(null) }
     val opacity = remember(shownAs, fallback) { Animatable(0f) }
     val station = (image as? Artwork.Logo) ?: fallback
-    LaunchedEffect(image, fallback) {
+    val learned = if (station?.dab == true) BroadcasterLogos.learned else 0
+    LaunchedEffect(image, fallback, service, learned) {
         while (true) {
             val art = image?.let { ArtworkStore.load(context, it) }
             bitmap = art ?: fallback?.let { ArtworkStore.load(context, it) }
-                ?: station?.let { online(context, it) }
+                ?: station?.let { online(context, it, service) }
             if (bitmap != null) opacity.animateTo(1f, tween(160))
             if (art != null || image !is Artwork.Live) break
             delay(61_000)
@@ -101,7 +106,10 @@ internal fun ArtworkTile(
     }
 }
 
-private suspend fun online(context: Context, station: Artwork.Logo): Bitmap? {
+/** The broadcaster's own logo is found by ID and always right. The directory only knows names. */
+private suspend fun online(context: Context, station: Artwork.Logo, service: DabService?): Bitmap? {
     val name = station.query ?: return null
-    return AutomaticLogos.find(context, name, if (station.dab) AutomaticLogos.country(context) else null)
+    if (!station.dab) return AutomaticLogos.find(context, name)
+    return BroadcasterLogos.find(context, name, service)
+        ?: AutomaticLogos.find(context, name, AutomaticLogos.country(context))
 }

@@ -93,6 +93,8 @@ data class TrackDetails(
     val artistDescription: String = "",
     val albumDescription: String = "",
     val provider: String = "",
+    /** Only for DAB: ID of the station, empty if the radio does not report it. */
+    val dabId: String? = null,
 ) {
     val empty get() = listOf(album, description, artistDescription, albumDescription, provider).all { it.isBlank() }
 }
@@ -148,6 +150,8 @@ data class RadioUi(
     /** Zeitpunkt (SystemClock.elapsedRealtime), zu dem [positionMs] gelesen wurde – zum Weiterzählen. */
     val positionReadAt: Long = 0,
     val album: String = "",
+    /** Identity of the playing DAB station; null = unknown, or not reported by the radio. */
+    val dabService: DabService? = null,
     /** Recent texts of the station; empty for sources without a broadcaster. */
     val broadcast: Broadcast = Broadcast(),
     /** UKW: eingestellte Frequenz in kHz. */
@@ -426,6 +430,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
     private var visible = false
     private val presetTracker = PresetTracker()
     private var loggedPlayer: String? = null
+    private val dabTracker = DabTracker()
     private var browseJob: Job? = null
     private val previews = DirectoryPreviews(SystemClock::elapsedRealtime)
     var browsePreview by mutableStateOf<BrowseUi?>(null)
@@ -579,6 +584,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
         eqCommands.reset()
         settingCommands.reset()
         presetTracker.reset()
+        dabTracker.reset()
         failedReads = 0
         loggedPlayer = null
         browseNumber++
@@ -801,6 +807,8 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
             val status = int(Nodes.PLAY_STATUS)
             val navCaps = long(Nodes.NAV_CAPS)
             val station = v[Nodes.INFO_NAME]?.trim().orEmpty()
+            val dab = if (status == 2 && ui.copy(modeKey = mode).isDab) readDabService(c, "$mode\u0000$station") else null
+
             val modeId = ui.modes.firstOrNull { it.key == mode }?.id
             val artist = v[Nodes.INFO_ARTIST]?.trim().orEmpty()
             val text = v[Nodes.INFO_TEXT]?.trim().orEmpty()
@@ -836,6 +844,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
                 volume = int(Nodes.VOLUME) ?: ui.volume,
                 muted = v[Nodes.MUTE]?.trim() == "1",
                 station = station,
+                dabService = dab,
                 broadcast = broadcast,
                 text = text,
                 artist = artist,
@@ -873,6 +882,23 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
                 ui = ui.copy(reconnecting = ui.connected, error = str(R.string.error_connection_lost))
             }
         }
+    }
+
+    /** The IDs stay the same while a station plays, so they are not part of every poll. */
+    private suspend fun readDabService(c: FsApiClient, station: String): DabService? {
+        if (station.endsWith('\u0000') || !BroadcasterLogos.enabled(getApplication())) return null
+        if (dabTracker.needsRead(station)) {
+            val service = try {
+                // A node that always exists, so that missing IDs do not look like missing batch support
+                dabService(c.getAll(DAB_NODES + Nodes.PLAY_STATUS))
+            } catch (ignored: IOException) {
+                null
+            }
+            if (client !== c) return null
+            dabTracker.onRead(service)
+            DebugLog.d("dab service: ${service?.bearer ?: "not reported"}, confirmed=${dabTracker.current != null}")
+        }
+        return dabTracker.current
     }
 
     /** [block] returns false if the radio did not accept the command. */
@@ -918,7 +944,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         ui = ui.copy(
-            modeKey = mode.key, presets = emptyList(), station = "", text = "", artist = "", coverUrl = null, coverDetail = null,
+            modeKey = mode.key, presets = emptyList(), station = "", text = "", artist = "", coverUrl = null, coverDetail = null, dabService = null,
             broadcast = Broadcast(),
             navigable = null, currentPreset = null, playing = false, buffering = false, positionMs = null,
             durationMs = null, album = "", frequency = null,
@@ -1075,6 +1101,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
                 val v = c.getAll(
                     listOf(Nodes.INFO_ALBUM, Nodes.INFO_DESCRIPTION, Nodes.INFO_ARTIST_DESCRIPTION, Nodes.INFO_ALBUM_DESCRIPTION, Nodes.INFO_PROVIDER),
                 )
+                val dab = if (ui.isDab) dabService(c.getAll(DAB_NODES + Nodes.PLAY_STATUS))?.bearer.orEmpty() else null
                 if (client !== c) return@launch
                 ui = ui.copy(
                     details = TrackDetails(
@@ -1083,6 +1110,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
                         artistDescription = v[Nodes.INFO_ARTIST_DESCRIPTION]?.trim().orEmpty(),
                         albumDescription = v[Nodes.INFO_ALBUM_DESCRIPTION]?.trim().orEmpty(),
                         provider = v[Nodes.INFO_PROVIDER]?.trim().orEmpty(),
+                        dabId = dab,
                     ),
                 )
             } catch (e: IOException) {

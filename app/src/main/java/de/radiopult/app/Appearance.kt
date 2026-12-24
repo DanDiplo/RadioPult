@@ -29,9 +29,17 @@ class Appearance(context: Context) {
     var automaticLogos by mutableStateOf(AutomaticLogos.enabled(context))
         private set
 
+    var broadcasterLogos by mutableStateOf(BroadcasterLogos.enabled(context))
+        private set
+
     fun allowAutomaticLogos(enabled: Boolean) {
         automaticLogos = enabled
         prefs.edit().putBoolean(AutomaticLogos.PREFERENCE, enabled).apply()
+    }
+
+    fun allowBroadcasterLogos(enabled: Boolean) {
+        broadcasterLogos = enabled
+        prefs.edit().putBoolean(BroadcasterLogos.PREFERENCE, enabled).apply()
     }
 
     fun allowExternal(enabled: Boolean) {

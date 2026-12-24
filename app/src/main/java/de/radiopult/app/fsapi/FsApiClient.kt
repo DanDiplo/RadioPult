@@ -78,6 +78,11 @@ object Nodes {
     const val INFO_TEXT = "netRemote.play.info.text"
     const val INFO_ARTIST = "netRemote.play.info.artist"
     const val INFO_GRAPHIC = "netRemote.play.info.graphicUri"
+    // Which DAB station is playing (plain decimal numbers, missing on some firmware)
+    const val DAB_ECC = "netRemote.play.serviceIds.ecc"
+    const val DAB_ENSEMBLE = "netRemote.play.serviceIds.dabEnsembleId"
+    const val DAB_SERVICE = "netRemote.play.serviceIds.dabServiceId"
+    const val DAB_COMPONENT = "netRemote.play.serviceIds.dabScids"
     const val PLAY_STATUS = "netRemote.play.status"
     const val PLAY_CONTROL = "netRemote.play.control"
     const val NAV_STATE = "netRemote.nav.state"

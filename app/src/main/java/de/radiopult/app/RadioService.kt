@@ -243,7 +243,7 @@ class RadioService : Service() {
             playing = local.playing
             canSkip = true
         } else {
-            val station = if (state.dab) readableLabel(state.title) else state.title
+            val station = if (state.dab) BroadcasterLogos.index.displayName(state.title) else state.title
             title = if (state.power) station.ifEmpty { t?.name.orEmpty() } else t?.name.orEmpty()
             text = when {
                 state.lost -> getString(R.string.reconnecting)

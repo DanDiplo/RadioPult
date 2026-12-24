@@ -25,7 +25,11 @@
     <string name="logo_unavailable">Logo search unavailable. Try again later.</string>
     <string name="logo_query">Public station name</string>
     <string name="logo_local">Use an image from this phone or search for a logo. Your radio and presets will stay unchanged.</string>
+    <string name="broadcaster_logos">Logos from DAB broadcasters</string>
+    <string name="broadcaster_logos_hint">Load official logos for DAB stations directly from broadcasters in your country, currently the UK and Germany. The playing station is also identified by its broadcast ID through your DNS service (RadioDNS), if your radio reports it. That needs Android 10. Broadcasters can see your IP address.</string>
     <string name="recent_messages">Recent texts from the station</string>
+    <string name="dab_station_id">DAB station ID</string>
+    <string name="dab_station_id_none">Not reported by this radio</string>
     <string name="automatic_logos">Automatic station logos</string>
     <string name="automatic_logos_hint">Look up missing logos by name for the DAB station list and for DAB and Internet radio favorites. This sends station names, and your country for DAB, to Radio Browser and loads images from other sites. Manual logos take priority.</string>
     <string name="external_art">External artwork</string>
