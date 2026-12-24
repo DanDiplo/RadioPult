@@ -16,7 +16,8 @@ import de.radiopult.app.fsapi.Discovery
 import de.radiopult.app.fsapi.FormResult
 import de.radiopult.app.fsapi.FsApiClient
 import de.radiopult.app.fsapi.FsApiException
-import de.radiopult.app.fsapi.FsItem
+import de.radiopult.app.fsapi.MenuBusyException
+import de.radiopult.app.fsapi.RadioHttpException
 import de.radiopult.app.fsapi.DebugLog
 import de.radiopult.app.fsapi.Nodes
 import de.radiopult.app.fsapi.PlayCaps
@@ -24,6 +25,7 @@ import de.radiopult.app.fsapi.RadioDevice
 import de.radiopult.app.fsapi.RadioSetup
 import de.radiopult.app.fsapi.Values
 import de.radiopult.app.fsapi.WrongPinException
+import de.radiopult.app.fsapi.pollPauseMs
 import de.radiopult.app.fsapi.sendForm
 import de.radiopult.app.localmusic.LocalPlayer
 import de.radiopult.app.localmusic.Track
@@ -49,18 +51,20 @@ data class Mode(val key: Int, val label: String, val id: String = "") {
     /** UPnP-Abspieler („Musik-Abspieler“, DMR): hier spielt das Radio Musik vom Handy. */
     val isDmr get() = id.uppercase().contains("DMR")
 
-    /** Internet radio. Newer radios name this source after its station directory. */
-    val isInternetRadio get() = id.uppercase() in setOf("IR", "AIRABLE_RADIO")
+    val isInternetRadio get() = isInternetRadio(id)
 
     /** Überschrift der Liste dieser Quelle; null, wenn der Name der Quelle passt. */
     @get:StringRes
     val listTitleRes: Int?
-        get() = when (id.uppercase()) {
-            "IR", "AIRABLE_RADIO", "DAB" -> R.string.browse_station_list
-            "CD" -> R.string.browse_track_list
+        get() = when {
+            isInternetRadio(id) || id.equals("DAB", ignoreCase = true) -> R.string.browse_station_list
+            id.equals("CD", ignoreCase = true) -> R.string.browse_track_list
             else -> null
         }
 }
+
+/** Newer radios name the source after its station directory. Podcasts from there are a source of their own. */
+internal fun isInternetRadio(mode: String?) = mode?.uppercase() in setOf("IR", "AIRABLE_RADIO")
 
 private val NOT_BROWSABLE = listOf("AUX", "BLUETOOTH", "SPDIF", "OPTICAL", "LINE", "SPOTIFY", "AIRPLAY", "HDMI", "DMR")
 
@@ -93,6 +97,12 @@ data class TrackDetails(
     val empty get() = listOf(album, description, artistDescription, albumDescription, provider).all { it.isBlank() }
 }
 
+/** Read with every poll, whatever the source is. At most ten, so that they fit into one request. */
+private val COMMON_NODES = listOf(
+    Nodes.POWER, Nodes.MODE, Nodes.VOLUME, Nodes.MUTE, Nodes.INFO_NAME, Nodes.INFO_TEXT, Nodes.INFO_ARTIST,
+    Nodes.PLAY_STATUS, Nodes.INFO_GRAPHIC, Nodes.NAV_CAPS,
+)
+
 data class RadioUi(
     val host: String = "",
     val connected: Boolean = false,
@@ -113,6 +123,9 @@ data class RadioUi(
     val buffering: Boolean = false,
     val coverUrl: String? = null,
     val presets: List<Preset> = emptyList(),
+    val presetsLoading: Boolean = true,
+    /** The radio did not get its menu ready, so an empty list does not mean that there are no favorites. */
+    val presetsUnread: Boolean = false,
     /** Ob das Radio für die aktuelle Quelle eine Liste anbietet (netRemote.nav.caps); null = meldet es nicht. */
     val navigable: Boolean? = null,
     /** Ob sich Favoriten direkt ändern lassen (Name, Adresse; netRemote.nav.caps Bit 2); null = meldet es nicht. */
@@ -212,7 +225,12 @@ data class BrowseUi(
     /** Beim DAB-Suchlauf: bisher gefundene Sender (netRemote.nav.dabScanUpdate). */
     val scanFound: Int? = null,
     val path: List<String> = emptyList(),
+    /** Only ordinary Internet radio folders are eligible for a preview. */
+    val folderTrail: List<NavItem>? = null,
+    val radioDepth: Int? = null,
     val items: List<NavItem> = emptyList(),
+    val receivedCount: Int = 0,
+    val reportedTotal: Int? = null,
     /** The list continues after this key. */
     val next: Int? = null,
     /** There are more entries, but the radio does not return them. */
@@ -393,6 +411,13 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
     private var visible = false
     private val presetTracker = PresetTracker()
     private var browseJob: Job? = null
+    private val previews = DirectoryPreviews(SystemClock::elapsedRealtime)
+    var browsePreview by mutableStateOf<BrowseUi?>(null)
+        private set
+    private var browserVisible = false
+
+    /** Source whose list is open, so that rotating the phone does not start at the top again. */
+    private var browserMode: Int? = null
     private var browseNumber = 0
     private var contextNumber = 0
 
@@ -523,9 +548,13 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Forget everything about the current radio. Requests still on their way are ignored from now on. */
     private fun clearRadio() {
+        RadioService.setAppPolling(null)
+        browserMode = null
         pollJob?.cancel()
         pollJob = null
         browseJob?.cancel()
+        previews.clear()
+        browsePreview = null
         presetJob?.cancel()
         markPresetBusy(false)
         client = null
@@ -592,6 +621,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onHidden() {
         visible = false
+        RadioService.setAppPolling(null)
         pollJob?.cancel()
         pollJob = null
     }
@@ -604,13 +634,14 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun startPolling() {
         if (!visible) return
+        RadioService.setAppPolling(client?.host)
         pollJob?.cancel()
         pollJob = viewModelScope.launch {
             while (isActive) {
                 refreshRequests.tryReceive()
                 refresh()
                 // Try again soon after a single failure, so that a real loss shows up quickly
-                val pause = if (failedReads == 1) 500L else 2500L
+                val pause = if (failedReads == 1) 500L else pollPauseMs(failedReads, 2500L)
                 if (withTimeoutOrNull(pause) { refreshRequests.receive() } != null) delay(80)
             }
         }
@@ -650,15 +681,24 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun loadPresets(c: FsApiClient, mode: Int, version: Long): List<Preset> {
         val loaded = try {
             // nach einem Quellenwechsel hängt die Liste im Radio sonst noch an der alten Quelle
-            if (presetTracker.needsReset(mode)) c.set(Nodes.NAV_STATE, "0")
-            c.set(Nodes.NAV_STATE, "1")
-            awaitNav(c, maxMs = 3000)
+            if (presetTracker.isWaiting(mode)) {
+                // Only look again. The other values should not have to wait for the menu.
+                awaitNav(c, maxMs = 300)
+            } else {
+                if (presetTracker.needsReset(mode)) c.set(Nodes.NAV_STATE, "0")
+                c.set(Nodes.NAV_STATE, "1")
+                awaitNav(c, maxMs = 3000)
+            }
             // auch freie Plätze behalten – dort kann ein Sender gespeichert werden
             val list = c.list(Nodes.PRESETS, strict = true).map { item ->
                 Preset(item.key, item.text("name"), item.text("type"), item.text("url"))
             }
             DebugLog.d("presets mode=$mode: " + list.joinToString { "${it.key}=${it.name}" })
             list.takeIf { c.get(Nodes.MODE)?.trim()?.toIntOrNull() == mode } // inzwischen umgeschaltet
+        } catch (ignored: MenuBusyException) {
+            // Also remember this if a command came in between, or the next poll restarts the menu
+            if (client === c && !changingPreset) presetTracker.onBusy(mode)
+            return ui.presets.takeIf { ui.modeKey == mode }.orEmpty()
         } catch (ignored: IOException) {
             null // beim nächsten Durchlauf erneut versuchen
         }
@@ -672,10 +712,16 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
         val start = commands.version
         fun stale() = client !== c || !commands.accepts(start)
         try {
-            val power = when (c.get(Nodes.POWER)?.trim()) {
-                "0" -> false
-                "1" -> true
-                else -> throw IOException("Missing power state")
+            // In standby only the power state matters. Otherwise read it with the rest, as each request is a connection.
+            val standby = !ui.power && c.get(Nodes.POWER)?.trim() == "0"
+            val common = if (standby) emptyMap() else c.getAll(COMMON_NODES)
+            val power = when {
+                standby -> false
+                else -> when (common[Nodes.POWER]?.trim()) {
+                    "0" -> false
+                    "1" -> true
+                    else -> throw IOException("Missing power state")
+                }
             }
             if (stale()) return
             if (!power) {
@@ -693,25 +739,31 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }
 
-            val mode = c.get(Nodes.MODE)?.trim()?.toIntOrNull()
-            if (stale()) return
-            val loaded = !changingPreset && mode != null && presetTracker.needsLoad(mode)
-            val presets = if (loaded) loadPresets(c, mode, start) else ui.presets
+            val mode = common[Nodes.MODE]?.trim()?.toIntOrNull()
+            // A preset rebuild toggles NAV_STATE and would reset the open station directory.
+            val loaded = !changingPreset && !browse.loading && mode != null && presetTracker.needsLoad(mode) &&
+                !(browserVisible && presetTracker.needsReset(mode))
+            val presets = when {
+                loaded -> loadPresets(c, mode, start)
+                mode == ui.modeKey -> ui.presets
+                else -> {
+                    // A front-panel source change can arrive while we are deferring a rebuild.
+                    // Never offer the old slots, even if the user switches back before leaving Browse.
+                    presetTracker.invalidate()
+                    emptyList()
+                }
+            }
             if (stale()) return
             val fm = ui.modes.firstOrNull { it.key == mode }?.id.equals("FM", ignoreCase = true)
-            val nodes = buildList {
-                addAll(
-                    listOf(
-                        Nodes.VOLUME, Nodes.MUTE, Nodes.INFO_NAME, Nodes.INFO_TEXT, Nodes.INFO_ARTIST,
-                        Nodes.PLAY_STATUS, Nodes.INFO_GRAPHIC, Nodes.NAV_CAPS, Nodes.PLAY_CAPS,
-                    ),
-                )
-                // Zufall, Wiederholen und Position nur, wo die Quelle sie haben kann
-                if (!fm) addAll(listOf(Nodes.PLAY_SHUFFLE, Nodes.PLAY_REPEAT, Nodes.PLAY_POSITION, Nodes.INFO_DURATION, Nodes.INFO_ALBUM))
-                if (fm) add(Nodes.FREQUENCY)
-                if (presets.isNotEmpty()) add(Nodes.CURRENT_PRESET)
-            }
-            val v = c.getAll(nodes)
+            val v = common + c.getAll(
+                buildList {
+                    add(Nodes.PLAY_CAPS)
+                    // Zufall, Wiederholen und Position nur, wo die Quelle sie haben kann
+                    if (!fm) addAll(listOf(Nodes.PLAY_SHUFFLE, Nodes.PLAY_REPEAT, Nodes.PLAY_POSITION, Nodes.INFO_DURATION, Nodes.INFO_ALBUM))
+                    if (fm) add(Nodes.FREQUENCY)
+                    if (presets.isNotEmpty()) add(Nodes.CURRENT_PRESET)
+                },
+            )
             val readAt = SystemClock.elapsedRealtime()
             fun int(node: String) = v[node]?.trim()?.toIntOrNull()
             fun long(node: String) = v[node]?.trim()?.toLongOrNull()
@@ -731,6 +783,8 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
                 power = true,
                 modeKey = mode,
                 presets = presets,
+                presetsLoading = mode != null && presetTracker.needsLoad(mode),
+                presetsUnread = presetTracker.unread,
                 volume = int(Nodes.VOLUME) ?: ui.volume,
                 muted = v[Nodes.MUTE]?.trim() == "1",
                 station = v[Nodes.INFO_NAME]?.trim().orEmpty(),
@@ -752,14 +806,14 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
                 frequency = int(Nodes.FREQUENCY)?.takeIf { it > 0 },
                 currentPreset = int(Nodes.CURRENT_PRESET),
             )
-        } catch (e: FsApiException) {
-            currentCoroutineContext().ensureActive()
-            // The radio does answer
-            failedReads = 0
-            if (!stale()) ui = ui.copy(reconnecting = false, error = e.describe(getApplication()))
-        } catch (ignored: IOException) {
+        } catch (e: IOException) {
             currentCoroutineContext().ensureActive()
             if (stale()) return
+            if (e is FsApiException && !(e is RadioHttpException && e.transient)) {
+                failedReads = 0
+                ui = ui.copy(reconnecting = false, error = e.describe(getApplication()))
+                return
+            }
             failedReads++
             // Busy radios miss a request now and then
             if (!ui.connected || failedReads >= 2) {
@@ -817,11 +871,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
         )
         command {
             endPhoneMusic()
-            val ok = it.set(Nodes.MODE, mode.key.toString())
-            if (ok) LocalPlayer.sourceChanged(it.host)
-            // Still the old source, whose favorites are no longer shown
-            if (!ok && client === it) presetTracker.invalidate()
-            ok
+            it.set(Nodes.MODE, mode.key.toString()).also { ok -> if (ok) LocalPlayer.sourceChanged(it.host) }
         }
     }
 
@@ -870,8 +920,6 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
     /** Läuft gerade Musik vom Handy auf diesem Radio? Dann steuern die Knöpfe die Warteschlange. */
     private fun localActive() = LocalPlayer.ui.playsOn(current?.host, ui.modeKey)
 
-    private fun localHere() = LocalPlayer.ui.active && LocalPlayer.ui.radioHost == current?.host
-
     private suspend fun endPhoneMusic() {
         if (localHere()) LocalPlayer.end()
     }
@@ -897,14 +945,33 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
         return (listOf("MP", "AUXIN", "OPTICAL").firstNotNullOfOrNull { id -> others.firstOrNull { it.id.equals(id, true) } } ?: others.lastOrNull())?.key
     }
 
-    /** Choose [item] from the open list. If phone music has to end for that, the radio closes the list. */
+    /**
+     * Choose [item] from the open list. If phone music has to end for that, the radio's menu starts at the top again.
+     * Go back to the same folder then, and make sure that the entry is still the same one.
+     */
     private suspend fun selectItem(c: FsApiClient, item: NavItem): Boolean {
+        val trail = browse.folderTrail
         if (freeForStation(c)) {
-            if (client === c) browse = BrowseUi(error = str(R.string.error_list_after_phone_music))
-            throw FsApiException(R.string.error_list_after_phone_music)
+            c.set(Nodes.NAV_STATE, "0")
+            c.set(Nodes.NAV_STATE, "1")
+            awaitNav(c)
+            var found = trail != null
+            for (folder in trail.orEmpty()) {
+                found = found && c.set(Nodes.NAV_NAVIGATE, folder.key.toString())
+                if (found) awaitNav(c)
+            }
+            found = found && c.listFrom(Nodes.NAV_LIST, item.key - 1).items.any { it.key == item.key && it.text("name") == item.name }
+            DebugLog.d("list reopened after phone music, entry found=$found")
+            if (!found) {
+                if (client === c) browse = BrowseUi(error = str(R.string.error_list_after_phone_music))
+                throw FsApiException(R.string.error_list_after_phone_music)
+            }
+            return setPatiently(c, Nodes.NAV_SELECT_ITEM, item.key.toString())
         }
         return c.set(Nodes.NAV_SELECT_ITEM, item.key.toString())
     }
+
+    private fun localHere() = LocalPlayer.ui.active && LocalPlayer.ui.radioHost == current?.host
 
     fun toggleShuffle() {
         val on = ui.shuffle != true
@@ -1092,7 +1159,8 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
         // The address of a phone track only works while it plays
         if (!usable(slot) || localActive()) return
         presetCommand(str(R.string.notice_station_stored, slot.key + 1)) {
-            it.set(Nodes.ADD_PRESET, slot.key.toString()) && presetStored(it)
+            val name = it.get(Nodes.INFO_NAME).orEmpty()
+            it.set(Nodes.ADD_PRESET, slot.key.toString()) && presetStored(it, slot, name, rebuild = true)
         }
     }
 
@@ -1104,10 +1172,33 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
         return false
     }
 
-    /** Neuere Radios melden, ob das Speichern geklappt hat (0 = gespeichert, 1 = nicht). */
-    private suspend fun presetStored(c: FsApiClient): Boolean {
+    /**
+     * Neuere Radios melden, ob das Speichern geklappt hat (0 = gespeichert, 1 = nicht).
+     * Some report success for a station they did not save, so also look at the slot. Others keep returning the old
+     * list until it is rebuilt. [rebuild] allows that at the end, but it would close an open station list.
+     */
+    private suspend fun presetStored(c: FsApiClient, slot: Preset, name: String, rebuild: Boolean = false): Boolean {
         delay(300)
-        return c.get(Nodes.ADD_PRESET_STATUS)?.trim() != "1"
+        if (c.get(Nodes.ADD_PRESET_STATUS)?.trim() == "1") return false
+        var seen = false
+        repeat(4) { attempt ->
+            if (attempt > 0) delay(700)
+            val list = try {
+                if (rebuild && attempt == 3) c.set(Nodes.NAV_STATE, "0")
+                c.set(Nodes.NAV_STATE, "1")
+                if (rebuild && attempt == 3) awaitNav(c, maxMs = 5000)
+                c.list(Nodes.PRESETS, strict = true)
+            } catch (ignored: IOException) {
+                return@repeat
+            }
+            seen = true
+            val now = list.firstOrNull { it.key == slot.key } ?: return@repeat
+            if (savedTo(slot, Preset(now.key, now.text("name"), now.text("type"), now.text("url")), name)) return true
+        }
+        DebugLog.d("favorite key=${slot.key} not confirmed, list readable=$seen")
+        // Without a readable list the status is all there is
+        if (seen) throw PresetUnconfirmedException(slot.key + 1)
+        return true
     }
 
     /**
@@ -1121,7 +1212,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
         ui = ui.copy(presets = ui.presets.map { if (it.key == slot.key) it.copy(name = n, url = u) else it })
         val type = slot.type.ifEmpty {
             when {
-                ui.mode?.isInternetRadio == true -> "AirableRadio"
+                isInternetRadio(ui.mode?.id) -> "AirableRadio"
                 ui.mode?.id?.contains("PODCAST", ignoreCase = true) == true -> "Podcasts"
                 else -> ""
             }
@@ -1158,13 +1249,20 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
      * false, wenn das Radio den Favoriten behält.
      */
     private suspend fun awaitPresetCleared(c: FsApiClient, key: Int): Boolean {
+        var restart = true
         repeat(3) {
             delay(500)
             val list = try {
-                c.set(Nodes.NAV_STATE, "0")
-                c.set(Nodes.NAV_STATE, "1")
-                awaitNav(c, maxMs = 1500)
+                if (restart) {
+                    c.set(Nodes.NAV_STATE, "0")
+                    c.set(Nodes.NAV_STATE, "1")
+                }
+                restart = true
+                awaitNav(c, maxMs = 5000)
                 c.list(Nodes.PRESETS, strict = true)
+            } catch (ignored: MenuBusyException) {
+                restart = false // it is still building the list
+                null
             } catch (ignored: IOException) {
                 null
             }
@@ -1212,23 +1310,21 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
                 awaitStation(it, item.name, before) &&
                 it.get(Nodes.MODE)?.trim()?.toIntOrNull() == mode &&
                 it.set(Nodes.ADD_PRESET, slot.key.toString()) &&
-                presetStored(it)
+                presetStored(it, slot, item.name)
         }
     }
 
-    /** Wartet, bis das Radio den gewählten Sender spielt; false, wenn es nicht umschaltet. */
-    private suspend fun awaitStation(c: FsApiClient, name: String, before: String, maxMs: Long = 10_000): Boolean {
-        val end = System.currentTimeMillis() + maxMs
-        while (System.currentTimeMillis() < end) {
-            val now = c.get(Nodes.INFO_NAME)?.trim().orEmpty()
-            // der angezeigte Name weicht manchmal leicht vom Listeneintrag ab – dann zählt der Wechsel
-            if (now.equals(name, ignoreCase = true) || (now.isNotEmpty() && now != before)) {
-                delay(500) // kurz warten, bis der Sender wirklich läuft
-                return true
-            }
+    /** Wait until the radio really plays the chosen station; false if it does not start. */
+    private suspend fun awaitStation(c: FsApiClient, name: String, before: String, maxMs: Long = 20_000): Boolean {
+        val start = SystemClock.elapsedRealtime()
+        val station = StationStart(name, before)
+        while (true) {
+            val v = c.getAll(listOf(Nodes.INFO_NAME, Nodes.PLAY_STATUS))
+            val elapsed = SystemClock.elapsedRealtime() - start
+            if (station.ready(elapsed, v[Nodes.INFO_NAME]?.trim().orEmpty(), v[Nodes.PLAY_STATUS]?.trim()?.toIntOrNull())) return true
+            if (elapsed >= maxMs) return false
             delay(400)
         }
-        return false
     }
 
     private fun presetCommand(
@@ -1244,16 +1340,19 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
         markPresetBusy(true)
         commands.invalidate()
         presetJob = viewModelScope.launch {
+            var outdated = rebuild
             try {
                 val ok = block(c)
                 delay(400) // das Radio braucht einen Moment, bis die Liste neu ist
                 if (client === c) notice = if (ok) done else failed
             } catch (e: IOException) {
+                // Have the radio rebuild its list, once no station list is open, to show what it really saved
+                if (e is PresetUnconfirmedException) outdated = true
                 if (client === c) notice = describe(e, R.string.error_command_failed)
             } finally {
                 if (client === c) {
                     markPresetBusy(false)
-                    presetTracker.invalidate(rebuild)
+                    presetTracker.invalidate(outdated)
                     commands.invalidate()
                     requestRefresh()
                 }
@@ -1263,31 +1362,52 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Sender-/Titelliste ----
 
+    /** The list came into view. Keep it after a rotation, otherwise start at the top. */
+    fun showBrowser() {
+        if (browserMode == null || browserMode != ui.modeKey) openBrowser()
+    }
+
+    fun setBrowserVisible(visible: Boolean) {
+        browserVisible = visible
+        if (!visible) {
+            previews.clear()
+            browserMode = null
+        }
+    }
+
     private fun browseTask(block: suspend (FsApiClient) -> Unit) {
-        if (changingPreset) return
+        if (changingPreset || ui.reconnecting) return
         val c = client ?: return
         browseJob?.cancel()
         // A cancelled task still ends its last request and must not touch the list of its successor
         val number = ++browseNumber
         browseJob = viewModelScope.launch {
+            browsePreview = null
             browse = browse.copy(loading = true, error = null)
             try {
                 block(c)
             } catch (e: IOException) {
                 if (number == browseNumber) browse = browse.copy(error = describe(e, R.string.error_list_load))
             } finally {
-                if (number == browseNumber) browse = browse.copy(loading = false)
+                if (number == browseNumber) {
+                    browsePreview = null
+                    browse = browse.copy(loading = false)
+                }
             }
         }
     }
 
     /** Wartet, bis das Radio die Liste fertig aufgebaut hat. */
-    private suspend fun awaitNav(c: FsApiClient, maxMs: Long = 10_000) {
-        val end = System.currentTimeMillis() + maxMs
-        while (System.currentTimeMillis() < end) {
-            val status = c.get(Nodes.NAV_STATUS)?.trim() ?: return // Knoten fehlt: nicht warten
-            if (status == "1") return
-            delay(300)
+    private suspend fun awaitNav(c: FsApiClient, maxMs: Long = 10_000, initialStatus: String? = null) {
+        var first = initialStatus
+        var last: String? = null
+        val start = SystemClock.elapsedRealtime()
+        val ready = waitForMenu(maxMs, SystemClock::elapsedRealtime) {
+            (first?.also { first = null } ?: c.get(Nodes.NAV_STATUS)).also { last = it }
+        }
+        if (!ready) {
+            DebugLog.d("nav.status=${last?.trim()} not ready after ${SystemClock.elapsedRealtime() - start}ms")
+            throw if (menuFailed(last)) FsApiException(R.string.error_nav_failed) else MenuBusyException()
         }
     }
 
@@ -1301,33 +1421,45 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
             if (client === c) notice = describe(e, R.string.error_list_load)
             return@browseTask
         }
+        if (client !== c) return@browseTask
         if (page.items.isEmpty() && page.next != null) notice = str(R.string.error_list_load)
-        browse = browse.copy(items = browse.items + page.items.mapNotNull { it.toNavItem() }, next = page.next, stuck = page.stuck)
+        browse = browse.withPage(page, append = true, total = browse.reportedTotal)
+        DebugLog.d("nav more start=$start ${browse.pageSummary()}")
     }
 
-    private fun FsItem.toNavItem(): NavItem? {
-        val name = text("name")
-        // Typ und Untertyp im Log: hilft, wenn ein Radio Einträge anders meldet als erwartet
-        DebugLog.d("nav item $key type=${fields["type"]?.trim()} subtype=${fields["subtype"]?.trim()} name=$name")
-        return if (name.isEmpty()) null
-        else NavItem(key, name, fields["type"]?.trim()?.toIntOrNull() ?: 1, fields["contextmenu"]?.trim() == "1")
+    private fun previewFolder(trail: List<NavItem>?) {
+        browsePreview = trail?.let(previews::get)
+        if (browsePreview != null) DebugLog.d("nav preview depth=${trail?.size}")
     }
 
     /** Liste neu lesen, dazu die Beschreibung des Ordners (lange Texte kommen in Stücken). */
-    private suspend fun showNavList(c: FsApiClient, path: List<String>) {
-        awaitNav(c)
+    private suspend fun showNavList(c: FsApiClient, path: List<String>, trail: List<NavItem>? = null) {
+        val previous = browse
+        val result = readDirectory(previous, path, report = DebugLog::d) {
+            readNavList(c, previous)
+        }
+        if (client !== c) return
+        // After a jump back the trail no longer describes how this page was reached
+        browse = result?.copy(folderTrail = trail.takeIf { result.path == path }) ?: previous.copy(error = str(R.string.error_nav_unchanged))
+        if (browserVisible && result != null) previews.remember(browse)
+    }
+
+    private suspend fun readNavList(c: FsApiClient, previous: BrowseUi): BrowseUi {
+        val details = listOf(Nodes.NAV_DESCRIPTION, Nodes.NAV_RELEASE_DATE, Nodes.NAV_DEPTH, Nodes.NAV_NUM_ITEMS)
+        // A warm visit can check readiness and refresh the counts in one round trip. Discard
+        // metadata from a busy menu. Keep status-only polling on older receivers.
+        val probe = if (browsePreview != null && c.multipleSupported) c.getAll(listOf(Nodes.NAV_STATUS) + details) else null
+        val status = probe?.get(Nodes.NAV_STATUS)?.trim()
+        if (!menuReady(status)) awaitNav(c, initialStatus = status)
         val list = c.listFrom(Nodes.NAV_LIST)
-        val info = c.getAll(listOf(Nodes.NAV_DESCRIPTION, Nodes.NAV_RELEASE_DATE))
+        val info = probe?.takeIf { menuReady(status) } ?: c.getAll(details)
         var description = info[Nodes.NAV_DESCRIPTION].orEmpty()
         var chunks = 0
         while (description.endsWith(MORE_MARKER) && chunks++ < 10) {
             description = description.removeSuffix(MORE_MARKER) + c.get(Nodes.NAV_DESCRIPTION).orEmpty()
         }
-        browse = browse.copy(
-            path = path,
-            items = list.items.mapNotNull { it.toNavItem() },
-            next = list.next,
-            stuck = list.stuck,
+        return previous.withPage(list, append = false, total = info[Nodes.NAV_NUM_ITEMS]?.trim()?.toIntOrNull()).copy(
+            radioDepth = info[Nodes.NAV_DEPTH]?.trim()?.toIntOrNull()?.takeIf { it >= 0 },
             description = description.removeSuffix(MORE_MARKER).trim(),
             releaseDate = info[Nodes.NAV_RELEASE_DATE]?.trim()?.toLongOrNull()?.takeIf { it > 0 },
         )
@@ -1335,20 +1467,24 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Liste der aktuellen Quelle von oben öffnen. */
     fun openBrowser() = browseTask { c ->
+        previews.clear()
+        browserMode = ui.modeKey
         browse = BrowseUi(loading = true)
         c.set(Nodes.NAV_STATE, "0") // setzt die Position auf die oberste Ebene zurück
         c.set(Nodes.NAV_STATE, "1")
-        showNavList(c, emptyList())
+        showNavList(c, emptyList(), if (isInternetRadio(ui.mode?.id)) emptyList() else null)
     }
 
     fun openItem(item: NavItem) {
         when {
             item.folder -> browseTask { c ->
+                val trail = browse.folderTrail?.plus(item)
+                previewFolder(trail)
                 if (!c.set(Nodes.NAV_NAVIGATE, item.key.toString())) {
                     browse = browse.copy(error = str(R.string.error_cannot_open, item.name))
                     return@browseTask
                 }
-                showNavList(c, browse.path + item.name)
+                showNavList(c, browse.path + item.name, trail)
             }
 
             item.form -> browseTask { c -> openForm(c, item) }
@@ -1383,10 +1519,13 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Eine Ebene zurück; false, wenn schon oben (dann schließt die Liste). */
     fun browseUp(): Boolean {
-        if (browse.path.isEmpty()) return false
+        if (browse.path.isEmpty() || ui.reconnecting || browse.error != null) return false
+        if (browsePreview != null) return true
         browseTask { c ->
-            c.set(Nodes.NAV_NAVIGATE, "-1")
-            showNavList(c, browse.path.dropLast(1))
+            val trail = browse.folderTrail?.dropLast(1)
+            previewFolder(trail)
+            if (!c.set(Nodes.NAV_NAVIGATE, "-1")) throw FsApiException(R.string.error_list_load)
+            showNavList(c, browse.path.dropLast(1), trail)
         }
         return true
     }
@@ -1400,7 +1539,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
             browse = browse.copy(error = str(R.string.error_scan_unsupported))
             return@browseTask
         }
-        browse = browse.copy(scanning = true, scanFound = null, path = emptyList(), items = emptyList(), next = null, stuck = false, description = "")
+        browse = BrowseUi(loading = true, scanning = true)
         var found: Int? = null
         try {
             delay(2000)
@@ -1456,7 +1595,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
                 options = own,
             )
         }
-        browse = browse.copy(path = browse.path + item.name, items = emptyList(), next = null, stuck = false, form = NavForm(item.name, fields))
+        browse = BrowseUi(loading = true, path = browse.path + item.name, form = NavForm(item.name, fields))
     }
 
     /**

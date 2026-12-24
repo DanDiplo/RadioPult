@@ -17,9 +17,11 @@ import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import de.radiopult.app.fsapi.FsApiClient
 import de.radiopult.app.fsapi.Nodes
 import de.radiopult.app.fsapi.PlayCaps
+import de.radiopult.app.fsapi.pollPauseMs
 import de.radiopult.app.localmusic.LocalPlayer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -139,7 +141,8 @@ class RadioService : Service() {
                 if (!needed(this@RadioService)) return@launch shutdown()
                 read()
                 show()
-                delay(POLL_MS)
+                val pause = pollPauseMs(failedReads, POLL_MS)
+                delay(if (appPolls == target()?.host) maxOf(pause, APP_POLL_MS) else pause)
             }
         }
     }
@@ -361,6 +364,9 @@ class RadioService : Service() {
         private const val CHANNEL = "playback"
         private const val NOTIFICATION_ID = 1
         private const val POLL_MS = 3000L
+
+        /** While the app is open it reads the same radio, so the notification may lag a little. */
+        private const val APP_POLL_MS = 15_000L
         private const val PREFS = "radiopult"
         private const val PREF_NOTIFICATION = "notification"
         private const val ACTION_TOGGLE = "de.radiopult.app.TOGGLE"
@@ -371,6 +377,7 @@ class RadioService : Service() {
         // nur auf dem Hauptthread benutzt
         private var instance: RadioService? = null
         private var radio: Target? = null
+        private var appPolls: String? = null
 
         /** Weggewischt: erst beim nächsten Verbinden wieder zeigen. */
         private var dismissed = false
@@ -392,6 +399,13 @@ class RadioService : Service() {
             radio = Target(host, pin, name)
             dismissed = false
             update(context)
+        }
+
+        /** The open app is polling [host] itself; null when it stops. */
+        internal fun setAppPolling(host: String?) {
+            if (host == appPolls) return
+            appPolls = host
+            if (host == null) instance?.refreshSoon()
         }
 
         fun detach(context: Context) {

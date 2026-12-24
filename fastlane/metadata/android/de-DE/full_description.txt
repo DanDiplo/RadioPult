@@ -11,6 +11,7 @@
 <li>UKW-Abstimmung mit Frequenzanzeige</li>
 <li>Favoriten: abrufen, aktuellen Sender oder einen Sender aus der Liste speichern, umbenennen, Stream-Adresse ändern, löschen, sortieren</li>
 <li>Senderliste für Internetradio und DAB mit Suche und DAB-Suchlauf, CD-Titelliste, USB durchsuchen, Kontextmenüs und Anmeldeformulare</li>
+<li>Zuletzt besuchte Internetradio-Ordner in der Vorschau sehen, die Anzahl geladener Einträge prüfen und weitere laden. Die App erkennt wiederholte Ordner.</li>
 <li>Multiroom-Gruppen und Stereopaare</li>
 <li>Musik vom Handy auf dem Radio abspielen</li>
 <li>Bluetooth koppeln</li>

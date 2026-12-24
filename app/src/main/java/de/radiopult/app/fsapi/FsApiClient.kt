@@ -251,7 +251,7 @@ private const val MULTIPLE_MAX = 10
 // A busy receiver must not trigger a fallback to a burst of individual GETs.
 internal fun batchUnsupported(code: Int) = code == 400 || code == 404 || code == 405 || code == 501
 
-// The station browser loads more at the end of the list. Other lists (e.g. presets) need their full budget.
+// The station browser has a Load more button. Other lists (e.g. presets) need their full budget.
 internal fun pageLimit(node: String) = if (node == Nodes.NAV_LIST) 4 else 20
 
 /**

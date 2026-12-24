@@ -667,7 +667,13 @@ private fun PresetsGrid(s: RadioUi, enabled: Boolean, onSelect: (Preset) -> Unit
         }
         if (stored.isEmpty()) {
             Text(
-                stringResource(R.string.no_favorites_stored),
+                stringResource(
+                    when {
+                        s.presetsLoading -> R.string.favorites_loading
+                        s.presetsUnread -> R.string.favorites_unread
+                        else -> R.string.no_favorites_stored
+                    },
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

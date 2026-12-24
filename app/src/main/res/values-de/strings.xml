@@ -17,6 +17,7 @@
     <string name="browse_track_list">Titelliste</string>
     <string name="browse_default">Durchsuchen</string>
     <string name="browse_filter">Liste filtern</string>
+    <string name="browse_search_filter">Suchfilter</string>
     <string name="browse_scan">Sendersuchlauf</string>
     <string name="reload">Neu laden</string>
     <string name="filter_placeholder">Filtern …</string>
@@ -61,6 +62,8 @@
     <string name="unmute">Ton an</string>
     <string name="mute">Stumm</string>
     <string name="source">Quelle</string>
+    <string name="favorites_loading">Favoriten werden geladen …</string>
+    <string name="favorites_unread">Das Radio hat die Favoriten nicht rechtzeitig geliefert. Verbinde dich neu, um es noch einmal zu versuchen.</string>
     <string name="no_favorites_stored">Für diese Quelle sind am Radio keine Favoriten gespeichert.</string>
     <string name="rename">Umbenennen</string>
     <string name="language">Sprache</string>
@@ -130,7 +133,7 @@
     <string name="error_wrong_pin">PIN falsch</string>
     <string name="error_http">Radio antwortet mit HTTP %1$d</string>
     <string name="error_wrong_pin_connect">Die PIN stimmt nicht. Du findest sie am Radio unter Netzwerk › NetRemote PIN.</string>
-    <string name="error_unreachable">Radio unter %1$s nicht erreichbar. Ist es eingeschaltet und im selben WLAN?</string>
+    <string name="error_unreachable">Das Radio unter %1$s antwortet nicht. Ist es im selben WLAN? Bei falscher PIN erscheint eine eigene Meldung.</string>
     <string name="error_connection_lost">Verbindung zum Radio unterbrochen – versuche es weiter …</string>
     <string name="error_command_failed">Befehl fehlgeschlagen</string>
     <string name="error_play_rejected">Das Radio hat Abspielen abgelehnt</string>
@@ -144,11 +147,14 @@
     <string name="notice_favorite_deleted">Favorit %1$d gelöscht</string>
     <string name="notice_item_stored">„%1$s“ auf Platz %2$d gespeichert</string>
     <string name="notice_item_store_failed">„%1$s“ konnte nicht gespeichert werden.</string>
+    <string name="error_list_after_phone_music">Die Liste wurde beim Beenden der Handy-Musik geschlossen. Lade sie neu und wähle noch einmal.</string>
     <string name="error_rejected">Das Radio hat das nicht angenommen.</string>
     <string name="error_change_rejected">Das Radio hat die Änderung abgelehnt.</string>
     <string name="error_list_load">Liste konnte nicht geladen werden</string>
-    <string name="error_list_after_phone_music">Die Liste wurde beim Beenden der Handy-Musik geschlossen. Lade sie neu und wähle noch einmal.</string>
     <string name="error_nav_busy">Das Radio erstellt noch die Liste. Versuche es später erneut.</string>
+    <string name="error_nav_failed">Das Radio konnte diese Liste nicht öffnen. Vielleicht ist sie leer oder braucht ein Konto beim Onlinedienst.</string>
+    <string name="error_favorite_unconfirmed">Das Radio zeigt den Sender nicht auf Platz %1$d. Sieh in den Favoriten nach, bevor du ihn noch einmal speicherst.</string>
+    <string name="error_nav_unchanged">Das Radio hat den Ordnerwechsel nicht bestätigt. Lade die Liste neu, um wieder auf der obersten Ebene zu beginnen.</string>
     <string name="error_cannot_open">„%1$s“ lässt sich nicht öffnen.</string>
     <string name="notice_playing">Spiele „%1$s“</string>
     <string name="error_search_unsupported">Die Suche wird nicht unterstützt.</string>
@@ -367,7 +373,10 @@
     <string name="reconnecting">Verbindung wird wiederhergestellt…</string>
     <string name="connect_failed">Verbindung fehlgeschlagen. Zum Wiederholen tippen.</string>
     <string name="connect_failed_pin">PIN nicht akzeptiert. Zum Eingeben tippen.</string>
-    <string name="list_partial">Die Liste ist länger. Bisher angezeigt: %1$d</string>
+    <string name="filter_loaded">Geladene Einträge filtern …</string>
+    <string name="list_partial">%1$d geladen</string>
+    <string name="list_loaded_total">%1$d von %2$d geladen</string>
+    <string name="list_stuck_total">%1$d von %2$d geladen. Das Radio hat keine weiteren Einträge geliefert.</string>
     <string name="list_stuck">Das Radio hat nicht die ganze Liste geliefert. Angezeigt: %1$d</string>
     <string name="list_more">Mehr laden</string>
     <string name="error_favorites_changed">Die Favoriten haben sich geändert. Prüfe die Liste und versuche es noch einmal.</string>
