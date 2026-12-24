@@ -256,7 +256,10 @@ fun BrowseScreen(vm: RadioViewModel, onBack: () -> Unit) {
         ContextMenuDialog(menu, onChoose = vm::chooseContextItem, onDismiss = vm::closeContextMenu)
     }
     b.form?.let { form ->
-        FormDialog(form, busy = b.loading, onSubmit = vm::submitForm, onDismiss = vm::closeForm)
+        FormDialog(
+            form, busy = b.loading, plainButton = b.plainFormButton,
+            onSubmit = vm::submitForm, onKeepPrivate = vm::keepFormPrivate, onDismiss = vm::closeForm,
+        )
     }
 
     searchIn?.let { item ->
@@ -404,7 +407,14 @@ private fun ContextMenuDialog(menu: ContextMenuUi, onChoose: (NavItem) -> Unit, 
 
 /** Formular des Radios, z. B. Anmeldung bei einem Musikdienst: Textfelder, Auswahl, Knöpfe. */
 @Composable
-private fun FormDialog(form: NavForm, busy: Boolean, onSubmit: (FormField, Map<String, String>) -> Unit, onDismiss: () -> Unit) {
+private fun FormDialog(
+    form: NavForm,
+    busy: Boolean,
+    plainButton: FormField?,
+    onSubmit: (FormField, Map<String, String>, Boolean) -> Unit,
+    onKeepPrivate: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     var values by remember(form) {
         mutableStateOf(form.fields.filter { it.choice }.associate { f -> f.id to (f.options.firstOrNull()?.key?.toString() ?: "") })
     }
@@ -452,12 +462,26 @@ private fun FormDialog(form: NavForm, busy: Boolean, onSubmit: (FormField, Map<S
         confirmButton = {
             Row {
                 buttons.forEach { button ->
-                    TextButton(onClick = { onSubmit(button, values) }, enabled = !busy) { Text(button.label.ifEmpty { stringResource(R.string.ok) }) }
+                    TextButton(onClick = { onSubmit(button, values, false) }, enabled = !busy) { Text(button.label.ifEmpty { stringResource(R.string.ok) }) }
                 }
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
+    if (plainButton != null) {
+        AlertDialog(
+            onDismissRequest = onKeepPrivate,
+            title = { Text(stringResource(R.string.form_plain_title)) },
+            text = { Text(stringResource(R.string.form_plain_text)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    onKeepPrivate()
+                    onSubmit(plainButton, values, true)
+                }) { Text(stringResource(R.string.form_plain_send)) }
+            },
+            dismissButton = { TextButton(onClick = onKeepPrivate) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
 }
 
 /** Ersatz für die Titelliste, wenn das Radio sie im CD-Betrieb nicht liefert: Titel vor/zurück. */

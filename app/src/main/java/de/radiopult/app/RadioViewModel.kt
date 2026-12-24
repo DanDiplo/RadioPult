@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import de.radiopult.app.fsapi.Discovery
+import de.radiopult.app.fsapi.FormResult
 import de.radiopult.app.fsapi.FsApiClient
 import de.radiopult.app.fsapi.FsApiException
 import de.radiopult.app.fsapi.FsItem
@@ -23,6 +24,7 @@ import de.radiopult.app.fsapi.RadioDevice
 import de.radiopult.app.fsapi.RadioSetup
 import de.radiopult.app.fsapi.Values
 import de.radiopult.app.fsapi.WrongPinException
+import de.radiopult.app.fsapi.sendForm
 import de.radiopult.app.localmusic.LocalPlayer
 import de.radiopult.app.localmusic.Track
 import kotlinx.coroutines.Job
@@ -195,6 +197,8 @@ data class BrowseUi(
     val description: String = "",
     val releaseDate: Long? = null,
     val form: NavForm? = null,
+    /** Button of [form] that waits for permission to send a password unencrypted. */
+    val plainFormButton: FormField? = null,
     val contextMenu: ContextMenuUi? = null,
 )
 
@@ -294,6 +298,7 @@ private val CUSTOM_EQ = Regex("my ?eq|mein|eigen|benutzer|custom|user", RegexOpt
 class RadioViewModel(app: Application) : AndroidViewModel(app) {
 
     private val prefs = app.getSharedPreferences("radiopult", Context.MODE_PRIVATE)
+    private val pins = PinStore(app)
 
     var devices by mutableStateOf<List<RadioDevice>>(emptyList())
         private set
@@ -360,10 +365,10 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
         scan()
     }
 
-    fun savedPin(host: String): String = prefs.getString("pin_$host", "1234") ?: "1234"
+    fun savedPin(host: String): String = pins[host] ?: "1234"
 
     /** Wurde mit diesem Radio schon einmal erfolgreich verbunden, ist seine PIN gespeichert. */
-    fun hasSavedPin(host: String): Boolean = prefs.contains("pin_$host")
+    fun hasSavedPin(host: String): Boolean = pins[host] != null
 
     private fun savedRadioName(host: String): String? =
         prefs.getString("name_$host", null) ?: if (prefs.getString("last_host", null) == host) {
@@ -408,8 +413,8 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val fallbackName = resolveRadioName(device.host, device.name, savedRadioName(device.host))
                 val name = resolveRadioName(device.host, c.get(Nodes.FRIENDLY_NAME), fallbackName)
+                pins[device.host] = pin
                 prefs.edit()
-                    .putString("pin_${device.host}", pin)
                     .putString("last_host", device.host)
                     .putString("name_${device.host}", name.takeUnless { it == device.host })
                     .putString("last_name", name)
@@ -1228,27 +1233,41 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * Formular abschicken: Werte als „id=wert&…“, wenn möglich verschlüsselt mit dem Schlüssel
      * des Radios (wie das WLAN-Passwort bei der Einrichtung), dann den Knopf [button] auslösen.
+     * Passwords only go out unencrypted if [plainAllowed], after the user has agreed.
      */
-    fun submitForm(button: FormField, values: Map<String, String>) = browseTask { c ->
+    fun submitForm(button: FormField, values: Map<String, String>, plainAllowed: Boolean = false) = browseTask { c ->
         val form = browse.form ?: return@browseTask
         val data = form.fields.filter { it.text || it.choice }.joinToString("&") { f ->
             "${f.id}=${formEscape(values[f.id].orEmpty())}"
         }
-        val sent = runCatching {
-            val key = c.get(Nodes.RSA_PUBLIC_KEY)?.trim().orEmpty()
-            key.isNotEmpty() && c.set(Nodes.NAV_ENC_FORM_DATA, RadioSetup.encrypt(key, data))
-        }.getOrDefault(false) || c.set(Nodes.NAV_FORM_DATA, data)
-        if (!sent || !c.set(Nodes.NAV_NAVIGATE, button.key.toString())) {
+        val result = sendForm(
+            data,
+            hasPassword = form.fields.any { it.password && !values[it.id].isNullOrEmpty() },
+            plainAllowed = plainAllowed,
+            publicKey = { c.get(Nodes.RSA_PUBLIC_KEY)?.trim().orEmpty() },
+            sendEncrypted = { c.set(Nodes.NAV_ENC_FORM_DATA, it) },
+            sendPlain = { c.set(Nodes.NAV_FORM_DATA, it) },
+        )
+        if (result == FormResult.NEEDS_CONSENT) {
+            browse = browse.copy(plainFormButton = button)
+            return@browseTask
+        }
+        if (result != FormResult.SENT || !c.set(Nodes.NAV_NAVIGATE, button.key.toString())) {
             browse = browse.copy(error = str(R.string.error_form_rejected))
             return@browseTask
         }
-        browse = browse.copy(form = null)
+        browse = browse.copy(form = null, plainFormButton = null)
         showNavList(c, browse.path.dropLast(1))
+    }
+
+    /** The user does not want to send the form unencrypted. It stays open. */
+    fun keepFormPrivate() {
+        browse = browse.copy(plainFormButton = null)
     }
 
     fun closeForm() {
         if (browse.form == null) return
-        browse = browse.copy(form = null)
+        browse = browse.copy(form = null, plainFormButton = null)
         browseUp()
     }
 

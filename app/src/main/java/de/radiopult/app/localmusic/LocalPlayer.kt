@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import de.radiopult.app.R
 import de.radiopult.app.RadioService
+import de.radiopult.app.fsapi.DebugLog
 import de.radiopult.app.fsapi.FsApiClient
 import de.radiopult.app.fsapi.Nodes
 import kotlinx.coroutines.CoroutineScope
@@ -71,11 +72,13 @@ object LocalPlayer {
                 }
                 switchToDmr(host)
                 val addr = localAddressFor(host)
+                val radio = withContext(Dispatchers.IO) { InetAddress.getByName(host) }
                 if (server == null || address != addr) {
                     server?.stop()
-                    server = MusicServer(ctx).also { withContext(Dispatchers.IO) { it.start(addr) } }
+                    server = MusicServer(DebugLog::d) { ctx.contentResolver.openInputStream(it.uri) }.also { withContext(Dispatchers.IO) { it.start(addr) } }
                     address = addr
                 }
+                server?.client = radio
                 server?.allowed = queue.associateBy { it.id }
                 RadioService.update(ctx)
                 startTrack(index)

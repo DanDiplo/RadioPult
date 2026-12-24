@@ -47,7 +47,7 @@ Not included (compared to UNDOK): alarms, firmware updates, Spotify Connect and 
 ## Connecting
 
 - Phone and radio must be on the **same Wi-Fi**.
-- The **PIN** is `1234` on most radios. You can find it on the radio under *Settings › Network › NetRemote PIN Setup*.
+- The **PIN** is `1234` on most radios. You can find it on the radio under *Settings › Network › NetRemote PIN Setup*. Saved PINs stay on the phone and are left out of Android backups, so a new phone may ask for them again.
 - **New radio:** tap *New radio* in the device list. The radio must be in setup mode (new or after a factory reset, or on the radio *Network › Network wizard*). From Android 10 the app connects to the radio's setup Wi-Fi itself; on older phones connect to "Setup …" once in the Wi-Fi settings.
 - If the radio is not found automatically, look up its IP address on the radio (*Network › View settings*) or in your router and enter it manually.
 
@@ -209,7 +209,7 @@ Entwickler sehen dieselben Zeilen live mit `adb logcat -s RadioPult`.
 ### Verbinden
 
 - Handy und Radio müssen im **selben WLAN** sein.
-- Die **PIN** ist bei den meisten Geräten `1234`. Am Radio steht sie meist unter *Einstellungen › Netzwerk › NetRemote PIN-Einstellungen*.
+- Die **PIN** ist bei den meisten Geräten `1234`. Am Radio steht sie meist unter *Einstellungen › Netzwerk › NetRemote PIN-Einstellungen*. Gespeicherte PINs bleiben auf dem Handy und fehlen in Android-Backups. Ein neues Handy fragt deshalb eventuell noch einmal danach.
 - **Neues Radio:** In der Geräteliste auf „Neues Radio“ tippen. Das Radio muss im Setup-Modus sein (neu bzw. nach dem Zurücksetzen, oder am Radio *Netzwerk › Netzwerkassistent*). Ab Android 10 verbindet sich die App selbst mit dem Setup-WLAN, sonst einmal in den WLAN-Einstellungen mit „Setup …“ verbinden.
 - Wird das Radio nicht automatisch gefunden: IP-Adresse am Radio nachsehen (*Netzwerk › Einstellungen anzeigen*) oder im Router und manuell eingeben.
 
