@@ -21,6 +21,6 @@
 <li>Remembers the last radio and its PIN and reconnects on start</li>
 </ul>
 
-<p>No account, no ads, no tracking. The app talks to the radio directly in your local network.</p>
+<p>No account, no ads, no tracking. The app talks to the radio directly in your local network. Online artwork is optional. Automatic logo matching sends the names of favorites and listed DAB stations to Radio Browser, with your country for DAB. Manual searches send the search term. These services see your IP address. Images load from external websites.</p>
 
 <p>Not included: alarms, firmware updates, Spotify Connect and other streaming apps.</p>

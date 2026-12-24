@@ -122,6 +122,8 @@ data class RadioUi(
     val playing: Boolean = false,
     val buffering: Boolean = false,
     val coverUrl: String? = null,
+    /** Only for broadcasters: changes when the image under the same address should be loaded again. */
+    val coverDetail: String? = null,
     val presets: List<Preset> = emptyList(),
     val presetsLoading: Boolean = true,
     /** The radio did not get its menu ready, so an empty list does not mean that there are no favorites. */
@@ -146,6 +148,8 @@ data class RadioUi(
     /** Zeitpunkt (SystemClock.elapsedRealtime), zu dem [positionMs] gelesen wurde – zum Weiterzählen. */
     val positionReadAt: Long = 0,
     val album: String = "",
+    /** Recent texts of the station; empty for sources without a broadcaster. */
+    val broadcast: Broadcast = Broadcast(),
     /** UKW: eingestellte Frequenz in kHz. */
     val frequency: Int? = null,
     val fmRange: FmRange? = null,
@@ -158,6 +162,7 @@ data class RadioUi(
     /** Wie UNDOK der Angabe des Radios folgen; ohne sie nach dem Namen der Quelle raten. */
     val listAvailable get() = navigable ?: mode?.browsable ?: false
 
+    val isDab get() = mode?.id?.uppercase() in setOf("DAB", "DAB+")
     val isFm get() = mode?.id.equals("FM", ignoreCase = true)
     val isBluetooth get() = mode?.id?.contains("BLUETOOTH", ignoreCase = true) == true
 
@@ -174,8 +179,14 @@ data class RadioUi(
 
     /** Ist [preset] der laufende Sender? Erst die Angabe des Radios, sonst der Name. */
     private val playingSlot by lazy {
-        presets.singleOrNull { it.key == currentPreset && !it.empty }
-            ?: presets.singleOrNull { !it.empty && it.name.equals(station, ignoreCase = true) }
+        val selected = presets.singleOrNull { it.key == currentPreset && !it.empty }
+        selected ?: run {
+            val current = StationName(station)
+            presets.singleOrNull {
+                val preset = StationName(it.name)
+                !it.empty && (current.match(preset) != StationMatch.NONE || preset.match(current) != StationMatch.NONE)
+            }
+        }
     }
 
     fun isPlaying(preset: Preset) = preset == playingSlot
@@ -520,7 +531,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
                 client = c
                 ui = initial
                 current = dev
-                RadioService.attach(getApplication(), dev.host, pin, name)
+                RadioService.attach(getApplication(), dev.host, pin, name, ui.modes)
                 startPolling()
             } catch (e: FsApiException) {
                 val wrongPin = e is WrongPinException
@@ -756,6 +767,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
                     volumeMax = found.volumeMax, modes = found.modes, fmRange = found.fmRange,
                     presetDelete = found.presetDelete, presetMove = found.presetMove,
                 )
+                RadioService.setModes(c.host, found.modes)
             }
 
             val mode = common[Nodes.MODE]?.trim()?.toIntOrNull()
@@ -790,6 +802,21 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
             val navCaps = long(Nodes.NAV_CAPS)
             val station = v[Nodes.INFO_NAME]?.trim().orEmpty()
             val modeId = ui.modes.firstOrNull { it.key == mode }?.id
+            val artist = v[Nodes.INFO_ARTIST]?.trim().orEmpty()
+            val text = v[Nodes.INFO_TEXT]?.trim().orEmpty()
+            val song = radioSong(modeId, station, artist, text, v[Nodes.INFO_ALBUM]?.trim().orEmpty())
+            val coverUrl = v[Nodes.INFO_GRAPHIC]?.trim()?.takeIf { it.startsWith("http") }
+            val broadcast = when {
+                !isBroadcast(modeId) -> Broadcast()
+                status != 2 -> ui.broadcast
+                else -> ui.broadcast.heard(
+                    // FM station names may scroll
+                    "$mode\u0000${if (fm) int(Nodes.FREQUENCY) else station}",
+                    listOf(text, artist).filter { it.isNotEmpty() && !it.equals(station, true) }.distinct().joinToString(" · "),
+                    song,
+                    readAt,
+                )
+            }
 
             if (stale()) {
                 // The tracker may already have accepted a list the UI will never see.
@@ -809,12 +836,16 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
                 volume = int(Nodes.VOLUME) ?: ui.volume,
                 muted = v[Nodes.MUTE]?.trim() == "1",
                 station = station,
-                text = v[Nodes.INFO_TEXT]?.trim().orEmpty(),
-                artist = v[Nodes.INFO_ARTIST]?.trim().orEmpty(),
+                broadcast = broadcast,
+                text = text,
+                artist = artist,
                 // 1 = Puffern, 2 = Spielt, 4 = Puffern nach Unterbrechung
                 playing = status == 1 || status == 2 || status == 4,
                 buffering = status == 1 || status == 4,
-                coverUrl = v[Nodes.INFO_GRAPHIC]?.trim()?.takeIf { it.startsWith("http") },
+                coverUrl = coverUrl,
+                coverDetail = if (isBroadcast(modeId)) {
+                    LiveImages.shared.detail(LiveImages.source(c.host, mode, station, coverUrl), song, "$artist\u0000$text", readAt)
+                } else null,
                 navigable = navCaps?.let { it and 1L != 0L },
                 presetsEditable = navCaps?.let { it and 4L != 0L },
                 caps = long(Nodes.PLAY_CAPS)?.let { PlayCaps(it) },
@@ -887,7 +918,8 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         ui = ui.copy(
-            modeKey = mode.key, presets = emptyList(), station = "", text = "", artist = "", coverUrl = null,
+            modeKey = mode.key, presets = emptyList(), station = "", text = "", artist = "", coverUrl = null, coverDetail = null,
+            broadcast = Broadcast(),
             navigable = null, currentPreset = null, playing = false, buffering = false, positionMs = null,
             durationMs = null, album = "", frequency = null,
         )

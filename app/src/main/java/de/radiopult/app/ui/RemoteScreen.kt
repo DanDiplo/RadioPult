@@ -1,6 +1,9 @@
 package de.radiopult.app.ui
 
+import android.graphics.Bitmap
 import android.os.SystemClock
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -75,6 +78,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
@@ -82,6 +86,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import de.radiopult.app.Artwork
 import de.radiopult.app.FmRange
 import de.radiopult.app.Mode
 import de.radiopult.app.Preset
@@ -89,10 +94,18 @@ import de.radiopult.app.R
 import de.radiopult.app.RadioUi
 import de.radiopult.app.RadioViewModel
 import de.radiopult.app.TrackDetails
+import de.radiopult.app.currentSong
 import de.radiopult.app.fsapi.Values
+import de.radiopult.app.isBroadcast
+import de.radiopult.app.line
 import de.radiopult.app.localmusic.LocalPlayer
+import de.radiopult.app.logoFor
+import de.radiopult.app.prominentColor
+import de.radiopult.app.tinted
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /** Unterseiten der Fernbedienung. */
 private enum class Page { REMOTE, SETTINGS, LANGUAGE, SLEEP, CLOCK, FAVORITES, BROWSE, MULTIROOM, BLUETOOTH, LOCAL_MUSIC }
@@ -319,18 +332,34 @@ private fun PlayerCard(vm: RadioViewModel) {
     val colors = MaterialTheme.colorScheme
     val local = LocalPlayer.ui.takeIf { it.playsOn(s.host, s.modeKey) }?.track
     val modeLabel = if (local != null) stringResource(R.string.local_music) else s.mode?.label.orEmpty()
-    val title = local?.title ?: s.station
+    val title = local?.title ?: stationLabel(s, s.station)
     val status = when {
         s.reconnecting -> stringResource(R.string.reconnecting)
         s.buffering -> stringResource(R.string.buffering)
         s.playing -> stringResource(R.string.now_playing)
         else -> stringResource(R.string.stopped)
     }
-    val detail = if (local != null) listOf(local.artist, local.album) else listOf(s.text, s.artist)
+    val radio = local == null && isBroadcast(s.mode?.id)
+    val detail = when {
+        local != null -> listOf(local.artist, local.album)
+        radio -> listOf(s.currentSong()?.line.orEmpty())
+        else -> listOf(s.text, s.artist)
+    }
     val subtitle = detail.filter { it.isNotBlank() && !it.equals(title, true) }.distinct().joinToString(" · ")
+    var art by remember { mutableStateOf<Bitmap?>(null) }
+    var tint by remember { mutableStateOf<Color?>(null) }
+    LaunchedEffect(art) {
+        val image = art
+        tint = if (image == null) null else withContext(Dispatchers.Default) { prominentColor(image) }
+    }
+    val background by animateColorAsState(
+        tint?.let { tinted(colors.surfaceContainerLow, it, listOf(colors.onSurface, colors.onSurfaceVariant, colors.primary)) }
+            ?: colors.surfaceContainerLow,
+        tween(500), label = "player",
+    )
     Surface(
         shape = RoundedCornerShape(26.dp),
-        color = colors.surfaceContainerLow,
+        color = background,
         border = BorderStroke(1.dp, colors.outlineVariant),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -339,7 +368,7 @@ private fun PlayerCard(vm: RadioViewModel) {
                 val compact = maxWidth < 310.dp || LocalDensity.current.fontScale > 1.3f
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        ArtworkTile(title, if (compact) 76.dp else 104.dp, s.coverUrl)
+                        PlaybackArt(s, if (compact) 76.dp else 104.dp, vm.appearance, onImage = { art = it })
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
@@ -355,6 +384,13 @@ private fun PlayerCard(vm: RadioViewModel) {
                         }
                     }
                     if (compact) PlayerTitle(s, title, subtitle)
+                    if (radio && s.broadcast.message.isNotEmpty()) {
+                        // Full width for up to 128 characters. Two lines at least, so that the buttons rarely move
+                        Text(
+                            s.broadcast.message, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
+                            minLines = 2, maxLines = 4, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
             if ((s.durationMs ?: 0) > 0 && s.positionMs != null) {
@@ -531,12 +567,17 @@ private fun TuningRow(frequency: Int, range: FmRange, enabled: Boolean, onTune: 
 private fun DetailsDialog(s: RadioUi, d: TrackDetails, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(s.station, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        title = { Text(stationLabel(s, s.station), maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (d.empty) HintText(stringResource(R.string.track_details_none))
+                val radio = isBroadcast(s.mode?.id)
+                val song = if (radio) s.currentSong()?.line.orEmpty() else ""
+                val recent = if (radio) s.broadcast.recent - song else emptyList()
+                if (d.empty && song.isEmpty() && recent.isEmpty()) HintText(stringResource(R.string.track_details_none))
                 listOf(
-                    R.string.track_artist to s.artist,
+                    R.string.now_playing to song,
+                    R.string.recent_messages to recent.joinToString("\n\n"),
+                    R.string.track_artist to if (radio) "" else s.artist,
                     R.string.track_album to d.album,
                     R.string.track_description to d.description,
                     R.string.track_artist_info to d.artistDescription,
@@ -684,8 +725,9 @@ private fun PresetsGrid(s: RadioUi, enabled: Boolean, onSelect: (Preset) -> Unit
                 stored.chunked(columns).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         row.forEach { preset ->
+                            val logo = remember(s.host, s.modeKey, s.presets, preset) { s.logoFor(preset) }
                             PresetTile(
-                                preset, s.isPlaying(preset), s.playing && !s.buffering, enabled,
+                                preset, stationLabel(s, preset.name), logo, s.isPlaying(preset), s.playing && !s.buffering, enabled,
                                 onClick = { onSelect(preset) }, modifier = Modifier.weight(1f),
                             )
                         }
@@ -699,7 +741,7 @@ private fun PresetsGrid(s: RadioUi, enabled: Boolean, onSelect: (Preset) -> Unit
 
 @Composable
 private fun PresetTile(
-    preset: Preset, active: Boolean, playing: Boolean, enabled: Boolean, onClick: () -> Unit, modifier: Modifier,
+    preset: Preset, name: String, logo: Artwork.Logo?, active: Boolean, playing: Boolean, enabled: Boolean, onClick: () -> Unit, modifier: Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     Surface(
@@ -712,7 +754,7 @@ private fun PresetTile(
         modifier = modifier.heightIn(min = 72.dp).semantics { selected = active },
     ) {
         Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            ArtworkTile(preset.name, 40.dp)
+            ArtworkTile(name, 40.dp, logo)
             Spacer(Modifier.width(10.dp))
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -725,7 +767,7 @@ private fun PresetTile(
                         Icon(Icons.Filled.GraphicEq, stringResource(R.string.now_playing), Modifier.size(16.dp))
                     }
                 }
-                Text(preset.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
     }

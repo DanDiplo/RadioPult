@@ -23,6 +23,22 @@ class Appearance(context: Context) {
     )
         private set
 
+    var externalArt by mutableStateOf(ArtworkStore.allowExternal(context))
+        private set
+
+    var automaticLogos by mutableStateOf(AutomaticLogos.enabled(context))
+        private set
+
+    fun allowAutomaticLogos(enabled: Boolean) {
+        automaticLogos = enabled
+        prefs.edit().putBoolean(AutomaticLogos.PREFERENCE, enabled).apply()
+    }
+
+    fun allowExternal(enabled: Boolean) {
+        externalArt = enabled
+        prefs.edit().putBoolean("external_art", enabled).apply()
+    }
+
     fun select(value: Palette) {
         palette = value
         prefs.edit().putString("palette", value.name).apply()

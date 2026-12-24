@@ -9,7 +9,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.drawable.Icon
 import android.media.MediaMetadata
 import android.media.VolumeProvider
@@ -34,10 +33,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
 
 /**
  * Hält die Steuerung im Hintergrund am Leben:
@@ -47,17 +43,18 @@ import java.net.URL
  */
 class RadioService : Service() {
 
-    private data class Target(val host: String, val pin: String, val name: String)
+    private data class Target(val host: String, val pin: String, val name: String, val modes: List<Mode> = emptyList())
 
     /** Was die Benachrichtigung zeigt. */
     private data class State(
         val power: Boolean = true,
         val playing: Boolean = false,
         val title: String = "",
+        val dab: Boolean = false,
         /** The radio stopped answering; the rest is the last known state. */
         val lost: Boolean = false,
         val text: String = "",
-        val coverUrl: String? = null,
+        val art: Artwork.Live? = null,
         val buffering: Boolean = false,
         val volume: Int = 0,
         val canSkip: Boolean = true,
@@ -71,7 +68,8 @@ class RadioService : Service() {
     private var volumeProvider: VolumeProvider? = null
     private var state = State()
     private var cover: Bitmap? = null
-    private var coverFor: String? = null
+    private var coverFor: Artwork? = null
+    private var coverJob: Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -172,7 +170,7 @@ class RadioService : Service() {
             val v = c.getAll(
                 listOf(
                     Nodes.POWER, Nodes.PLAY_STATUS, Nodes.INFO_NAME, Nodes.INFO_TEXT, Nodes.INFO_ARTIST,
-                    Nodes.INFO_GRAPHIC, Nodes.VOLUME, Nodes.PLAY_CAPS,
+                    Nodes.INFO_GRAPHIC, Nodes.VOLUME, Nodes.PLAY_CAPS, Nodes.MODE,
                 ),
             )
             if (target()?.host != t.host) return
@@ -181,12 +179,24 @@ class RadioService : Service() {
             val caps = v[Nodes.PLAY_CAPS]?.trim()?.toLongOrNull()?.let { PlayCaps(it) }
             val artist = v[Nodes.INFO_ARTIST]?.trim().orEmpty()
             val text = v[Nodes.INFO_TEXT]?.trim().orEmpty()
+            val power = v[Nodes.POWER]?.trim() == "1"
+            val title = v[Nodes.INFO_NAME]?.trim().orEmpty()
+            val modeKey = v[Nodes.MODE]?.trim()?.toIntOrNull()
+            val mode = t.modes.firstOrNull { it.key == modeKey }
+            val heard = radioSong(mode?.id, title, artist, text, "")
+            val url = v[Nodes.INFO_GRAPHIC]?.trim()?.takeIf { it.startsWith("http") }
+            val detail = if (isBroadcast(mode?.id)) {
+                LiveImages.shared.detail(
+                    LiveImages.source(t.host, modeKey, title, url), heard, "$artist\u0000$text", SystemClock.elapsedRealtime(),
+                )
+            } else null
             state = State(
-                power = v[Nodes.POWER]?.trim() == "1",
+                dab = mode?.id?.uppercase() in setOf("DAB", "DAB+"),
+                power = power,
                 playing = status == 1 || status == 2 || status == 4,
-                title = v[Nodes.INFO_NAME]?.trim().orEmpty(),
+                title = title,
                 text = listOf(artist, text).filter { it.isNotEmpty() }.distinct().joinToString(" – "),
-                coverUrl = v[Nodes.INFO_GRAPHIC]?.trim()?.takeIf { it.startsWith("http") },
+                art = radioImage(t.host, url, title, if (detail == null) artist else "", detail ?: text, ArtworkStore.allowExternal(this)),
                 buffering = status == 1 || status == 4,
                 volume = v[Nodes.VOLUME]?.trim()?.toIntOrNull() ?: state.volume,
                 canSkip = caps == null || caps.bits == 0L || caps.skipNext || caps.skipPrevious,
@@ -198,27 +208,19 @@ class RadioService : Service() {
             failedReads++
             state = state.copy(lost = failedReads >= 2)
         }
-        loadCover(state.coverUrl)
     }
 
-    private suspend fun loadCover(url: String?) {
-        if (url == coverFor) return
-        coverFor = url
-        cover = url?.let {
-            withContext(Dispatchers.IO) {
-                runCatching {
-                    val conn = URL(it).openConnection() as HttpURLConnection
-                    try {
-                        conn.connectTimeout = 3000
-                        conn.readTimeout = 5000
-                        conn.inputStream.use { s -> BitmapFactory.decodeStream(s) }
-                    } finally {
-                        conn.disconnect()
-                    }
-                }.getOrNull()?.let { b ->
-                    val scale = 512f / maxOf(b.width, b.height)
-                    if (scale < 1f) Bitmap.createScaledBitmap(b, (b.width * scale).toInt(), (b.height * scale).toInt(), true) else b
-                }
+    private fun requestCover(key: Artwork?) {
+        if (key == coverFor && (key == null || cover != null || coverJob?.isActive == true)) return
+        coverJob?.cancel()
+        coverFor = key
+        cover = null
+        if (key == null) return
+        coverJob = scope.launch {
+            val art = ArtworkStore.load(applicationContext, key) ?: return@launch
+            if (key == coverFor && needed(this@RadioService)) {
+                cover = art
+                show()
             }
         }
     }
@@ -226,6 +228,10 @@ class RadioService : Service() {
     private fun show() {
         val local = LocalPlayer.ui.takeIf { it.active }
         val t = target()
+        requestCover(
+            if (local != null) local.track?.let { Artwork.Local(it.id) }
+            else state.art?.takeIf { state.power && it.host == t?.host },
+        )
         val title: String
         val text: String
         val playing: Boolean
@@ -237,7 +243,8 @@ class RadioService : Service() {
             playing = local.playing
             canSkip = true
         } else {
-            title = if (state.power) state.title.ifEmpty { t?.name.orEmpty() } else t?.name.orEmpty()
+            val station = if (state.dab) readableLabel(state.title) else state.title
+            title = if (state.power) station.ifEmpty { t?.name.orEmpty() } else t?.name.orEmpty()
             text = when {
                 state.lost -> getString(R.string.reconnecting)
                 state.power -> state.text
@@ -264,7 +271,7 @@ class RadioService : Service() {
                 .putString(MediaMetadata.METADATA_KEY_TITLE, title)
                 .putString(MediaMetadata.METADATA_KEY_ARTIST, text)
                 .putString(MediaMetadata.METADATA_KEY_ALBUM, t?.name.orEmpty())
-                .apply { if (local == null) cover?.let { putBitmap(MediaMetadata.METADATA_KEY_ART, it) } }
+                .apply { cover?.let { putBitmap(MediaMetadata.METADATA_KEY_ART, it) } }
                 .build(),
         )
         // Lautstärketasten bei gesperrtem Bildschirm steuern das Radio
@@ -297,7 +304,7 @@ class RadioService : Service() {
             .setContentTitle(title.ifEmpty { getString(R.string.app_name) })
             .setContentText(text)
             .setSubText(radioName)
-            .setLargeIcon(if (LocalPlayer.ui.active) null else cover)
+            .setLargeIcon(cover)
             .setContentIntent(openApp())
             .setDeleteIntent(serviceIntent(ACTION_CLOSE))
             .setVisibility(Notification.VISIBILITY_PUBLIC)
@@ -397,10 +404,14 @@ class RadioService : Service() {
         }
 
         /** Mit einem Radio verbunden (aus der App). */
-        fun attach(context: Context, host: String, pin: String, name: String) {
-            radio = Target(host, pin, name)
+        fun attach(context: Context, host: String, pin: String, name: String, modes: List<Mode>) {
+            radio = Target(host, pin, name, modes)
             dismissed = false
             update(context)
+        }
+
+        internal fun setModes(host: String, modes: List<Mode>) {
+            radio?.takeIf { it.host == host }?.let { radio = it.copy(modes = modes) }
         }
 
         /** The open app is polling [host] itself; null when it stops. */

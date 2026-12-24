@@ -1,6 +1,9 @@
 package de.radiopult.app.ui
 
-import android.graphics.BitmapFactory
+import android.content.Context
+import android.graphics.Bitmap
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -21,32 +24,74 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import de.radiopult.app.Appearance
+import de.radiopult.app.Artwork
+import de.radiopult.app.ArtworkStore
+import de.radiopult.app.AutomaticLogos
+import de.radiopult.app.RadioUi
 import de.radiopult.app.initials
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.net.HttpURLConnection
-import java.net.URL
+import de.radiopult.app.localmusic.LocalPlayer
+import de.radiopult.app.playingLogo
+import de.radiopult.app.radioImage
+import kotlinx.coroutines.delay
 
-/** The image at [url], or the initials of [name]. */
 @Composable
-internal fun ArtworkTile(name: String, size: Dp, url: String? = null) {
+internal fun PlaybackArt(s: RadioUi, size: Dp, settings: Appearance, onImage: (Bitmap?) -> Unit = {}) {
+    val local = LocalPlayer.ui.takeIf { it.playsOn(s.host, s.modeKey) }
+    val current = local?.track?.let { Artwork.Local(it.id) }
+        ?: radioImage(s.host, s.coverUrl, s.station, if (s.coverDetail == null) s.artist else "", s.coverDetail ?: s.text, settings.externalArt)
+    val logo = remember(s.host, s.modeKey, s.modes, s.power, s.currentPreset, s.presets, s.station) { s.playingLogo() }
+    ArtworkTile(
+        local?.track?.title ?: stationLabel(s, s.station), size, current, if (local == null) logo else null,
+        // Keep showing a station's image while it is loaded again
+        shownAs = (current as? Artwork.Live)?.takeIf { s.coverDetail != null }?.copy(text = "") ?: current,
+        onImage = onImage,
+    )
+}
+
+@Composable
+internal fun ArtworkTile(
+    name: String,
+    size: Dp,
+    image: Artwork?,
+    fallback: Artwork.Logo? = null,
+    /** The old picture stays visible until the new one is there, as long as this does not change. */
+    shownAs: Artwork? = image,
+    onImage: (Bitmap?) -> Unit = {},
+) {
+    val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     val initials = remember(name) { initials(name) }
-    var bitmap by remember(url) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(url) { bitmap = url?.let { loadBitmap(it) } }
+    var bitmap by remember(shownAs, fallback) { mutableStateOf<Bitmap?>(null) }
+    val opacity = remember(shownAs, fallback) { Animatable(0f) }
+    val station = (image as? Artwork.Logo) ?: fallback
+    LaunchedEffect(image, fallback) {
+        while (true) {
+            val art = image?.let { ArtworkStore.load(context, it) }
+            bitmap = art ?: fallback?.let { ArtworkStore.load(context, it) }
+                ?: station?.let { online(context, it) }
+            if (bitmap != null) opacity.animateTo(1f, tween(160))
+            if (art != null || image !is Artwork.Live) break
+            delay(61_000)
+        }
+    }
     val b = bitmap
+    LaunchedEffect(b) { onImage(b) }
     Box(
         Modifier.size(size).clip(RoundedCornerShape(22))
             .background(if (b != null) colors.surfaceContainerLow else colors.secondaryContainer),
         contentAlignment = Alignment.Center,
     ) {
         when {
-            b != null -> Image(b, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+            b != null -> Image(
+                b.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxSize(),
+                alpha = opacity.value, contentScale = ContentScale.Fit,
+            )
             initials.isNotEmpty() -> Text(
                 initials, maxLines = 1, color = colors.onSecondaryContainer,
                 style = if (size >= 72.dp) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.labelLarge,
@@ -56,15 +101,7 @@ internal fun ArtworkTile(name: String, size: Dp, url: String? = null) {
     }
 }
 
-private suspend fun loadBitmap(url: String): ImageBitmap? = withContext(Dispatchers.IO) {
-    runCatching {
-        val conn = URL(url).openConnection() as HttpURLConnection
-        conn.connectTimeout = 4000
-        conn.readTimeout = 6000
-        try {
-            conn.inputStream.use { BitmapFactory.decodeStream(it) }?.asImageBitmap()
-        } finally {
-            conn.disconnect()
-        }
-    }.getOrNull()
+private suspend fun online(context: Context, station: Artwork.Logo): Bitmap? {
+    val name = station.query ?: return null
+    return AutomaticLogos.find(context, name, if (station.dab) AutomaticLogos.country(context) else null)
 }

@@ -15,4 +15,19 @@
     <string name="volume_up">Lauter</string>
     <string name="filter_empty">Keine Treffer. Versuche einen anderen Filter.</string>
     <string name="return_remote">Zurück zur Fernbedienung</string>
+    <string name="logo_title">Senderlogo</string>
+    <string name="logo_choose">Bild auswählen</string>
+    <string name="logo_search">Logo online suchen</string>
+    <string name="logo_remove">Logo entfernen</string>
+    <string name="logo_notice">Die Suche probiert bei Radio Browser bis zu drei Schreibweisen des folgenden Namens aus. Vorschaubilder kommen von anderen Websites. Nur das gewählte Bild wird auf diesem Handy gespeichert.</string>
+    <string name="logo_failed">Bild konnte nicht geladen werden. Versuche ein kleineres Bild (bis 5 MB).</string>
+    <string name="logo_empty">Keine Logos gefunden. Versuche einen anderen Sendernamen.</string>
+    <string name="logo_unavailable">Logosuche nicht verfügbar. Versuche es später erneut.</string>
+    <string name="logo_query">Öffentlicher Sendername</string>
+    <string name="logo_local">Verwende ein Bild von diesem Handy oder suche ein Logo. Radio und Favoriten bleiben unverändert.</string>
+    <string name="recent_messages">Letzte Texte des Senders</string>
+    <string name="automatic_logos">Automatische Senderlogos</string>
+    <string name="automatic_logos_hint">Fehlende Logos für die DAB-Senderliste sowie für DAB- und Internetradio-Favoriten nach Namen suchen. Dabei werden Sendernamen, bei DAB auch dein Land, an Radio Browser gesendet und Bilder von anderen Websites geladen. Manuell gewählte Logos haben Vorrang.</string>
+    <string name="external_art">Externe Bilder</string>
+    <string name="external_art_hint">Bilder von Webadressen des Radios erlauben. Bildanbieter sehen deine IP-Adresse. Gespeicherte Logos und Musik vom Handy funktionieren auch ohne diese Option.</string>
 </resources>

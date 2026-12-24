@@ -14,6 +14,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Switch
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,10 +47,24 @@ fun AppearanceDialog(settings: Appearance, onDismiss: () -> Unit) {
                     Option(R.string.theme_light, settings.brightness == Brightness.LIGHT) { settings.select(Brightness.LIGHT) }
                     Option(R.string.theme_dark, settings.brightness == Brightness.DARK) { settings.select(Brightness.DARK) }
                 }
+                ArtworkOption(R.string.automatic_logos, R.string.automatic_logos_hint, settings.automaticLogos, settings::allowAutomaticLogos)
+                ArtworkOption(R.string.external_art, R.string.external_art_hint, settings.externalArt, settings::allowExternal)
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
     )
+}
+
+@Composable
+private fun ArtworkOption(label: Int, hint: Int, checked: Boolean, change: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = change),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(label), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+        Switch(checked = checked, onCheckedChange = null)
+    }
+    Text(stringResource(hint), style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable

@@ -29,6 +29,7 @@ Did RadioPult work (or not work) with your radio? Please [open an issue](https:/
 - Finds radios on the network automatically (or enter the IP address)
 - Power on / standby, source (internet radio, DAB, FM, Bluetooth, AUX …), volume and mute; the phone's volume buttons control the radio
 - Play / stop, next / previous, shuffle, repeat and a seek bar where the source supports them; station name, track info, more details and station logo
+- Radio stations use one line of text in turn for songs and other messages: the player keeps the current song (for up to three minutes) and the latest message visible side by side, **ⓘ** lists the recent texts in full
 - FM: frequency display, tuning slider and steps, station search up / down
 - Presets (favorites): recall, see which one is playing, save the current station or any station from the list, rename, change the stream address, delete, reorder. Some radios can't delete or move favorites over the network (for example the DAB 9000CDi with older firmware): there the app hides those buttons and explains how to overwrite a slot instead
 - Station list for internet radio and DAB (with search, DAB scan with live count), CD track list, USB / music browsing, context menus and sign-in forms of the radio's services
@@ -40,11 +41,21 @@ Did RadioPult work (or not work) with your radio? Please [open an issue](https:/
 - Settings: device and network info, rename radio, language, sleep timer, date and time (time zone, daylight saving time, phone time), internet radio quality, delay for external speakers, find radio (plays a tone), factory reset, share a diagnostic log for bug reports
 - Remembers the last radio and its PIN and reconnects on start
 - App in English and German (follows the phone language), with selectable colors and light or dark mode
-- No account, no ads, no tracking: the app controls the radio directly in your local network (only station logos are loaded from the address the radio reports)
+- No account, no ads, no tracking. The app controls the radio directly over the local network.
 
-### Appearance
+### Appearance and artwork
 
-Tap the palette on the device list or open **Settings › Appearance**. Android 12 and later use system colors by default. Older phones start with Ocean. You can also choose Classic orange. Light and dark mode follow the phone unless you override them.
+Tap the palette on the device list or open **Settings › Appearance**. Android 12 and later use system colors by default. Older phones start with Ocean. You can also choose Classic orange. Light and dark mode follow the phone unless you override them. The player takes a light tint from the current cover or logo.
+
+The player uses images hosted by the radio and artwork embedded in music on your phone. **External artwork** is off by default. Turn it on to fetch images from other websites specified by the radio, including for notifications. Those sites can see your IP address.
+
+For missing DAB+ and Internet radio logos, turn on **Settings › Appearance › Automatic station logos**. It searches [Radio Browser](https://www.radio-browser.info/) for the names of your favorites and the stations you view in the DAB list, and loads matching images from other sites. DAB searches also send the country your phone is in, to rule out stations of the same name elsewhere. Matches are cached for a week. This option is off by default.
+
+Logo searches try up to three spellings of the station name. For example, the app can find “Capital Dance” from “CapitalDance” and check “BBC R5L” against “BBC Radio 5 Live”. DAB names are limited to 16 characters, so some drop vowels. If nothing matches, the app also searches without the last word and compares the results.
+
+The app separates joined words in DAB names (“Capital Dance”). The names saved on the radio stay unchanged. It keeps service numbers and regional names distinct. If an abbreviation could mean several stations or a name matches multiple countries, the app leaves the initials in place. Your saved station names stay unchanged.
+
+To choose a logo yourself, open **Favorites › Edit › ⋮ › Station logo**. Pick a local image (up to 5 MB), or choose **Find a logo online** and press **Search** to send the search term to Radio Browser and load previews. Tap a result to keep a copy on this phone. Manual logos take priority over automatic matches. Removing a manual logo restores automatic matching if enabled.
 
 Not included (compared to UNDOK): alarms, firmware updates, Spotify Connect and other streaming apps. RadioPult is Android only (Android 8.0 or newer); there is no iPhone version.
 
@@ -173,6 +184,7 @@ Eigene Android-Fernbedienung für WLAN-Radios mit Frontier-Silicon-Modul (die Ge
 - Lautstärke und Stummschaltung, auch mit den Lautstärketasten des Handys
 - Abspielen/Stopp, Vor/Zurück, Zufall, Wiederholen und Spulen, wo die Quelle das kann
 - Anzeige von Sender, Titel/Info-Text, mehr Infos zum Titel und Senderlogo
+- Radiosender zeigen Titel und andere Meldungen abwechselnd in einer Textzeile: Der Player behält den laufenden Titel (bis zu drei Minuten) und die letzte Meldung gleichzeitig im Blick, **ⓘ** listet die letzten Texte vollständig auf
 - UKW: Frequenz anzeigen, per Schieber oder schrittweise einstellen, Sendersuche auf/ab
 - Favoriten (Presets) der aktuellen Quelle anzeigen und abrufen, der laufende ist markiert
 - Favoriten bearbeiten: aktuellen Sender oder direkt einen Sender aus der Senderliste (☆) auf einem Platz speichern, umbenennen, Stream-Adresse ändern, löschen, Reihenfolge ändern. Manche Radios können Favoriten nicht übers Netzwerk löschen oder verschieben (z. B. das DAB 9000CDi mit älterer Firmware): Dort blendet die App diese Knöpfe aus und erklärt, wie man einen Platz stattdessen überschreibt
@@ -186,9 +198,19 @@ Eigene Android-Fernbedienung für WLAN-Radios mit Frontier-Silicon-Modul (die Ge
 - Merkt sich das zuletzt genutzte Radio und die PIN: beim Start verbindet die App sich direkt mit dem letzten Radio, bekannte Radios verbinden per Antippen ohne PIN-Abfrage (PIN ändern: Radio lange gedrückt halten)
 - App auf Deutsch und Englisch (richtet sich nach der Sprache des Handys), mit wählbaren Farben und hellem oder dunklem Design
 
-### Darstellung
+### Darstellung und Bilder
 
-Tippe in der Geräteliste auf die Palette oder öffne **Einstellungen › Darstellung**. Ab Android 12 sind die Systemfarben voreingestellt, auf älteren Geräten „Ozean“. Auch das klassische Orange bleibt verfügbar. Das helle oder dunkle Design folgt auf Wunsch dem System.
+Tippe in der Geräteliste auf die Palette oder öffne **Einstellungen › Darstellung**. Ab Android 12 sind die Systemfarben voreingestellt, auf älteren Geräten „Ozean“. Auch das klassische Orange bleibt verfügbar. Das helle oder dunkle Design folgt auf Wunsch dem System. Der Player nimmt einen leichten Farbton des aktuellen Covers oder Logos an.
+
+Die App zeigt Bilder direkt vom Radio und eingebettete Cover der Musik auf dem Handy. **Externe Bilder** sind standardmäßig ausgeschaltet. Wenn du sie einschaltest, lädt die App auch Bilder von den Websites, die das Radio angibt, auch für die Benachrichtigung. Diese Websites sehen deine IP-Adresse.
+
+Fehlende Logos für DAB+ und Internetradio lädst du mit **Einstellungen › Darstellung › Automatische Senderlogos**. Die App sucht bei [Radio Browser](https://www.radio-browser.info/) nach den Namen deiner Favoriten und der Sender, die du in der DAB-Liste ansiehst, und lädt passende Bilder von anderen Websites. Bei DAB sendet sie auch das Land, in dem sich dein Handy befindet, um gleichnamige Sender anderswo auszuschließen. Treffer bleiben eine Woche im Cache. Die Option ist standardmäßig ausgeschaltet.
+
+Die Logosuche probiert bis zu drei Schreibweisen des Sendernamens aus. So findet sie etwa „Capital Dance“ über „CapitalDance“ und kann „BBC R5L“ mit „BBC Radio 5 Live“ abgleichen. DAB-Namen haben höchstens 16 Zeichen, deshalb fehlen manchmal Vokale. Ohne Treffer sucht die App auch ohne das letzte Wort und vergleicht die Ergebnisse.
+
+Bei DAB-Namen trennt die App zusammengeschriebene Wörter („Capital Dance“). Die im Radio gespeicherten Namen bleiben unverändert. Sendernummern und Regionen bleiben bei der Suche erhalten. Wenn mehrere Sender zu einem Kürzel passen oder ein Name in mehreren Ländern vorkommt, bleiben die Initialen sichtbar. Gespeicherte Sendernamen ändern sich nicht.
+
+Unter **Favoriten › Bearbeiten › ⋮ › Senderlogo** kannst du ein Bild vom Handy auswählen (bis 5 MB) oder **Logo online suchen** wählen. Mit **Suchen** wird der Suchtext an Radio Browser geschickt und die Vorschau von Bildanbietern geladen. Tippe auf ein Ergebnis, um es auf diesem Handy zu speichern. Manuell gewählte Logos haben Vorrang. Wenn du ein Logo entfernst, greift wieder die automatische Suche, sofern sie eingeschaltet ist.
 
 Nicht enthalten (im Vergleich zu UNDOK): Wecker, Firmware-Updates, Spotify Connect und andere Streaming-Apps.
 

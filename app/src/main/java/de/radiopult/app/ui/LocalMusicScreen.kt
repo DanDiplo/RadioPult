@@ -62,6 +62,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import de.radiopult.app.Artwork
 import de.radiopult.app.R
 import de.radiopult.app.RadioViewModel
 import de.radiopult.app.fsapi.Values
@@ -253,8 +254,12 @@ private fun LocalMiniPlayer(p: LocalPlayerUi) {
                 .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val t = p.track
+            if (t != null) {
+                ArtworkTile(t.title, 40.dp, Artwork.Local(t.id))
+                Spacer(Modifier.width(8.dp))
+            }
             Column(Modifier.weight(1f)) {
-                val t = p.track
                 Text(
                     p.error ?: t?.title.orEmpty(),
                     style = MaterialTheme.typography.titleSmall,

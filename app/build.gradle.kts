@@ -81,6 +81,8 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     testImplementation("junit:junit:4.13.2")
+    // Use Android's org.json implementation instead of the JVM test stubs.
+    testImplementation("com.vaadin.external.google:android-json:0.0.20131108.vaadin1")
     // XML-Parser für die Tests der Antwortauswertung (auf dem Gerät liefert Android ihn mit)
     testImplementation("net.sf.kxml:kxml2:2.3.0")
 }
