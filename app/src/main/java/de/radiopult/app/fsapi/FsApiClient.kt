@@ -323,9 +323,11 @@ class FsApiClient(val host: String, private val pin: String, private val source:
     suspend fun list(node: String, pageSize: Int = 50, strict: Boolean = false): List<FsItem> =
         listFrom(node, pageSize = pageSize, strict = strict).items
 
-    /** Part of a long list. Continue after [start] with the [FsList.next] of the previous part. */
-    suspend fun listFrom(node: String, start: Int = -1, pageSize: Int = 50, strict: Boolean = false): FsList {
-        val result = readPages(start, maxPages = pageLimit(node), strict = strict, ordered = node == Nodes.NAV_LIST) {
+    /** Part of a long list. Continue after [start] with the [FsList.next] and the keys ([known]) of the previous parts. */
+    suspend fun listFrom(
+        node: String, start: Int = -1, pageSize: Int = 50, strict: Boolean = false, known: Set<Int> = emptySet(),
+    ): FsList {
+        val result = readPages(start, maxPages = pageLimit(node), strict = strict, known = known.takeIf { node == Nodes.NAV_LIST }) {
             call("LIST_GET_NEXT", node, extra = "&maxItems=$pageSize", pathSuffix = "/$it")
         }
         if (result.next != null || result.stuck) DebugLog.d("list $node incomplete: ${result.items.size} items, next=${result.next}")
@@ -397,16 +399,20 @@ class FsApiClient(val host: String, private val pin: String, private val source:
 /** [next] is set if the list continues after these items. [stuck] means there is more, but the radio cannot continue. */
 data class FsList(val items: List<FsItem>, val next: Int? = null, val stuck: Boolean = false)
 
-/** Read up to [maxPages] pages. A radio that repeats a page or omits its keys must not cause duplicates or a loop. */
+/**
+ * Read up to [maxPages] pages. A radio that repeats a page or omits its keys must not cause duplicates or a loop.
+ * With [known], a page is rejected if it contains any of these keys or one that was read before.
+ */
 internal suspend fun readPages(
     start: Int = -1,
     maxPages: Int = 20,
     strict: Boolean = false,
-    ordered: Boolean = false,
+    known: Set<Int>? = null,
     fetch: suspend (Int) -> FsResponse,
 ): FsList {
     val all = mutableListOf<FsItem>()
     val seen = mutableSetOf(start)
+    val read = known?.plus(start)?.toMutableSet()
     var cursor = start
     repeat(maxPages) {
         val r = fetch(cursor)
@@ -417,8 +423,10 @@ internal suspend fun readPages(
             return FsList(all, next = cursor.takeIf { it != -1 })
         }
         if (r.items.isEmpty()) return FsList(all)
-        // Navigation keys must come after the requested cursor, even on a new Load more call.
-        if (ordered && r.items.any { it.key in 0..cursor }) return FsList(all, stuck = true)
+        // Keys need not rise: DAB lists are sorted by name, so only a repeated key shows an old or overlapping page.
+        val keys = r.items.map { it.key }.filter { it >= 0 }
+        if (read != null && keys.any { it in read }) return FsList(all, stuck = true)
+        read?.addAll(keys)
         val last = r.items.lastOrNull { it.key >= 0 }?.key
         if (last != null && !seen.add(last)) return FsList(all, stuck = !r.listEnd)
         all += r.items
