@@ -221,6 +221,8 @@ data class ContextMenuUi(
 
 data class BrowseUi(
     val loading: Boolean = false,
+    /** [loading] only continues the list already shown. */
+    val loadingMore: Boolean = false,
     val scanning: Boolean = false,
     /** Beim DAB-Suchlauf: bisher gefundene Sender (netRemote.nav.dabScanUpdate). */
     val scanFound: Int? = null,
@@ -1375,7 +1377,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun browseTask(block: suspend (FsApiClient) -> Unit) {
+    private fun browseTask(more: Boolean = false, block: suspend (FsApiClient) -> Unit) {
         if (changingPreset || ui.reconnecting) return
         val c = client ?: return
         browseJob?.cancel()
@@ -1383,7 +1385,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
         val number = ++browseNumber
         browseJob = viewModelScope.launch {
             browsePreview = null
-            browse = browse.copy(loading = true, error = null)
+            browse = browse.copy(loading = true, loadingMore = more, error = null)
             try {
                 block(c)
             } catch (e: IOException) {
@@ -1391,7 +1393,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
             } finally {
                 if (number == browseNumber) {
                     browsePreview = null
-                    browse = browse.copy(loading = false)
+                    browse = browse.copy(loading = false, loadingMore = false)
                 }
             }
         }
@@ -1412,7 +1414,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Continue a list that was too long to load at once. */
-    fun loadMore() = browseTask { c ->
+    fun loadMore() = browseTask(more = true) { c ->
         val start = browse.next ?: return@browseTask
         val page = try {
             c.listFrom(Nodes.NAV_LIST, start, known = browse.items.mapTo(mutableSetOf()) { it.key })

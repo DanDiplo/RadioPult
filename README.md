@@ -51,7 +51,7 @@ Not included (compared to UNDOK): alarms, firmware updates, Spotify Connect and 
 - **New radio:** tap *New radio* in the device list. The radio must be in setup mode (new or after a factory reset, or on the radio *Network › Network wizard*). From Android 10 the app connects to the radio's setup Wi-Fi itself; on older phones connect to "Setup …" once in the Wi-Fi settings.
 - If the radio is not found automatically, look up its IP address on the radio (*Network › View settings*) or in your router and enter it manually.
 - If the radio stops answering, the app shows “Reconnecting…” and locks the controls until it is back. If connecting takes too long, tap **Cancel** in the device list.
-- Long lists load in groups of up to 200 entries. **Load more** stays above the list while you scroll. The filter searches only loaded entries. Where supported, the counter shows how many entries the radio reports for this folder. Numbers in category names can differ from that count.
+- Long lists load in groups of up to 200 entries. Scroll to the end of the list to load the next group. The filter searches only loaded entries. Where supported, the counter shows how many entries the radio reports for this folder. Numbers in category names can differ from that count.
 - When you revisit an Internet radio folder, the first group of entries can appear immediately. Wait for the progress bar to disappear before selecting a station. The app checks the live list because station numbers can change. It keeps up to eight folder previews in memory for two minutes. Leaving the browser or reloading clears them.
 
 ## Reporting a problem
@@ -216,7 +216,7 @@ Entwickler sehen dieselben Zeilen live mit `adb logcat -s RadioPult`.
 - **Neues Radio:** In der Geräteliste auf „Neues Radio“ tippen. Das Radio muss im Setup-Modus sein (neu bzw. nach dem Zurücksetzen, oder am Radio *Netzwerk › Netzwerkassistent*). Ab Android 10 verbindet sich die App selbst mit dem Setup-WLAN, sonst einmal in den WLAN-Einstellungen mit „Setup …“ verbinden.
 - Wird das Radio nicht automatisch gefunden: IP-Adresse am Radio nachsehen (*Netzwerk › Einstellungen anzeigen*) oder im Router und manuell eingeben.
 - Antwortet das Radio nicht mehr, zeigt die App „Verbindung wird wiederhergestellt…“ und sperrt die Bedienung, bis es wieder da ist. Dauert das Verbinden zu lange, tippe in der Geräteliste auf **Abbrechen**.
-- Lange Listen lädt die App in Teilen von bis zu 200 Einträgen. **Mehr laden** bleibt beim Scrollen oberhalb der Liste sichtbar. Der Filter durchsucht nur geladene Einträge. Wenn das Radio die Anzahl der Einträge im aktuellen Ordner meldet, zeigt die App sie an. Zahlen im Kategorienamen können davon abweichen.
+- Lange Listen lädt die App in Teilen von bis zu 200 Einträgen. Beim Scrollen ans Ende der Liste lädt der nächste Teil. Der Filter durchsucht nur geladene Einträge. Wenn das Radio die Anzahl der Einträge im aktuellen Ordner meldet, zeigt die App sie an. Zahlen im Kategorienamen können davon abweichen.
 - Wenn du einen Internetradio-Ordner erneut öffnest, kann die App die ersten Einträge sofort anzeigen. Warte mit der Senderauswahl, bis der Ladebalken verschwindet. Die App prüft die aktuelle Liste, weil sich Sendernummern ändern können. Sie behält bis zu acht Ordnervorschauen für zwei Minuten im Arbeitsspeicher. Beim Verlassen oder Neuladen der Senderliste werden sie gelöscht.
 
 ### Technik

@@ -17,8 +17,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -70,8 +72,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -107,6 +111,7 @@ fun BrowseScreen(vm: RadioViewModel, onBack: () -> Unit) {
     val s = vm.ui
     val b = vm.browsePreview ?: vm.browse
     val canBrowse = !vm.changingPreset && !s.reconnecting
+    val canLoadMore = b.next != null && !b.loading && canBrowse
     val mode = s.mode
     val isDab = mode?.id.equals("DAB", ignoreCase = true)
     val isStationList = isDab || isInternetRadio(mode?.id)
@@ -165,7 +170,7 @@ fun BrowseScreen(vm: RadioViewModel, onBack: () -> Unit) {
         bottomBar = { if (s.station.isNotEmpty()) MiniPlayer(s, onPlayStop = vm::playStop) },
     ) { pad ->
         Column(Modifier.fillMaxSize().padding(pad)) {
-            if (b.loading || vm.changingPreset) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if ((b.loading && !b.loadingMore) || vm.changingPreset) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (vm.changingPreset) HintText(stringResource(vm.presetBusyText))
             if (b.path.isNotEmpty()) {
                 Text(
@@ -178,7 +183,7 @@ fun BrowseScreen(vm: RadioViewModel, onBack: () -> Unit) {
                 )
             }
             if (b.error == null && !b.scanning && b.form == null) {
-                ListProgress(b, canBrowse, onMore = vm::loadMore)
+                ListProgress(b)
             }
             if (filtering) {
                 OutlinedTextField(
@@ -218,45 +223,54 @@ fun BrowseScreen(vm: RadioViewModel, onBack: () -> Unit) {
 
                 !b.loading && b.items.isEmpty() -> Column(Modifier.padding(16.dp)) {
                     HintText(stringResource(R.string.browse_empty))
+                    if (b.next != null) LoadMoreRow(b.loadingMore, canLoadMore, vm::loadMore)
                     if (isDab) {
                         Spacer(Modifier.padding(4.dp))
                         Button(onClick = vm::dabScan, enabled = canBrowse) { Text(stringResource(R.string.browse_start_scan)) }
                     }
                 }
 
-                else -> LazyColumn(
-                    Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    if (b.description.isNotBlank() || b.releaseDate != null) {
-                        item(key = "description") { DescriptionCard(b.description, b.releaseDate) }
-                    }
-                    itemsIndexed(shown, key = { i, item ->
-                        if (keys[item.key] == 1) item.key else "duplicate-${item.key}-$i"
-                    }) { index, item ->
-                        val playable = !item.folder && !item.search && !item.form && !item.message
-                        val match = item.name.lowercase()
-                        val unique = names[match] == 1
-                        val actionable = !b.loading && canBrowse && item.key >= 0 && keys[item.key] == 1
-                        NavRow(
-                            item = item,
-                            shape = groupShape(index, shown.lastIndex),
-                            station = isStationList && item.playable,
-                            filter = filters && item != results,
-                            results = item == results,
-                            playing = playable && unique && s.playing && match == s.station.lowercase(),
-                            enabled = actionable,
-                            onClick = { if (item.search) searchIn = item else vm.openItem(item) },
-                            // Favoriten nur, wenn das Radio für diese Quelle Speicherplätze meldet
-                            favorite = if (playable && presets.isNotEmpty()) {
-                                presets.any { it.name.equals(item.name, ignoreCase = true) }
-                            } else {
-                                null
-                            },
-                            onFavorite = { favoriteFor = item },
-                            onMore = if (item.contextMenu) ({ vm.openContextMenu(item) }) else null,
-                        )
+                else -> {
+                    val list = rememberLazyListState()
+                    LoadMoreAtEnd(list, canLoadMore, vm::loadMore)
+                    LazyColumn(
+                        Modifier.fillMaxSize(),
+                        state = list,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        if (b.description.isNotBlank() || b.releaseDate != null) {
+                            item(key = "description") { DescriptionCard(b.description, b.releaseDate) }
+                        }
+                        itemsIndexed(shown, key = { i, item ->
+                            if (keys[item.key] == 1) item.key else "duplicate-${item.key}-$i"
+                        }) { index, item ->
+                            val playable = !item.folder && !item.search && !item.form && !item.message
+                            val match = item.name.lowercase()
+                            val unique = names[match] == 1
+                            val actionable = !b.loading && canBrowse && item.key >= 0 && keys[item.key] == 1
+                            NavRow(
+                                item = item,
+                                shape = groupShape(index, shown.lastIndex),
+                                station = isStationList && item.playable,
+                                filter = filters && item != results,
+                                results = item == results,
+                                playing = playable && unique && s.playing && match == s.station.lowercase(),
+                                enabled = actionable,
+                                onClick = { if (item.search) searchIn = item else vm.openItem(item) },
+                                // Favoriten nur, wenn das Radio für diese Quelle Speicherplätze meldet
+                                favorite = if (playable && presets.isNotEmpty()) {
+                                    presets.any { it.name.equals(item.name, ignoreCase = true) }
+                                } else {
+                                    null
+                                },
+                                onFavorite = { favoriteFor = item },
+                                onMore = if (item.contextMenu) ({ vm.openContextMenu(item) }) else null,
+                            )
+                        }
+                        if (b.next != null) {
+                            item(key = MORE_KEY) { LoadMoreRow(b.loadingMore, canLoadMore, vm::loadMore) }
+                        }
                     }
                 }
             }
@@ -311,9 +325,35 @@ fun BrowseScreen(vm: RadioViewModel, onBack: () -> Unit) {
     }
 }
 
-/** Keep the continuation visible while scrolling and when a filter has no matches. */
+private const val MORE_KEY = "more"
+
+/**
+ * Loads once each time the user scrolls to the end or drags there again. Never load ahead or
+ * repeat without a gesture: long lists are a heavy load for some radios, and a failed part
+ * leaves the end in view.
+ */
 @Composable
-private fun ListProgress(b: BrowseUi, enabled: Boolean, onMore: () -> Unit) {
+private fun LoadMoreAtEnd(list: LazyListState, enabled: Boolean, onMore: () -> Unit) {
+    val canLoad by rememberUpdatedState(enabled)
+    val load by rememberUpdatedState(onMore)
+    LaunchedEffect(list) {
+        snapshotFlow { list.isScrollInProgress && list.layoutInfo.visibleItemsInfo.lastOrNull()?.key == MORE_KEY }
+            .collect { reached -> if (reached && canLoad) load() }
+    }
+}
+
+/** End of an incomplete list. The button also serves screen readers and a retry. */
+@Composable
+private fun LoadMoreRow(loading: Boolean, enabled: Boolean, onMore: () -> Unit) {
+    Box(Modifier.fillMaxWidth().heightIn(min = 56.dp), contentAlignment = Alignment.Center) {
+        if (loading) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+        else TextButton(onClick = onMore, enabled = enabled) { Text(stringResource(R.string.list_more)) }
+    }
+}
+
+/** Keep the count visible while scrolling and when a filter has no matches. */
+@Composable
+private fun ListProgress(b: BrowseUi) {
     val count = b.items.size
     // Rows without a name are not shown, so do not count them as missing
     val total = b.reportedTotal?.let { it - (b.receivedCount - count) }
@@ -324,15 +364,7 @@ private fun ListProgress(b: BrowseUi, enabled: Boolean, onMore: () -> Unit) {
         b.next != null -> stringResource(R.string.list_partial, count)
         else -> return
     }
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        HintText(label, Modifier.weight(1f).padding(vertical = 4.dp))
-        if (b.next != null) {
-            TextButton(onClick = onMore, enabled = enabled && !b.loading) { Text(stringResource(R.string.list_more)) }
-        }
-    }
+    HintText(label, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
 }
 
 @Composable
