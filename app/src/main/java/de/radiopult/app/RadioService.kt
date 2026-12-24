@@ -312,7 +312,9 @@ class RadioService : Service() {
         }
         state = state.copy(playing = play)
         radioCommand { c ->
-            if (!state.power || c.get(Nodes.POWER)?.trim() != "1") c.set(Nodes.POWER, "1") else c.playOrStop(play)
+            if (!state.power || c.get(Nodes.POWER)?.trim() != "1") c.set(Nodes.POWER, "1")
+            // Releasing the radio already starts its last station
+            else if (!play || !LocalPlayer.release(c)) c.playOrStop(play)
         }
     }
 

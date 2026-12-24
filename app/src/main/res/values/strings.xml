@@ -148,6 +148,7 @@
     <string name="error_rejected">The radio didn\'t accept that.</string>
     <string name="error_change_rejected">The radio rejected the change.</string>
     <string name="error_list_load">The list could not be loaded</string>
+    <string name="error_list_after_phone_music">The list was closed when phone music ended. Reload it and choose again.</string>
     <string name="error_cannot_open">“%1$s” can\'t be opened.</string>
     <string name="notice_playing">Playing “%1$s”</string>
     <string name="error_search_unsupported">Search is not supported.</string>

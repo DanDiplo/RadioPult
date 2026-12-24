@@ -34,4 +34,12 @@ class RendererTest {
     fun noAvTransport() {
         assertNull(Renderer.controlUrl("http://x/dd.xml", "<root><service><serviceType>other</serviceType></service></root>"))
     }
+
+    @Test fun aDescriptionWithoutServicesUsesTheUsualAddress() {
+        val location = "http://192.168.4.56:8080/dd.xml"
+        val bare = "<root><device><friendlyName>Radio</friendlyName></device></root>"
+        assertEquals(null, Renderer.controlUrl(location, bare))
+        assertEquals("http://192.168.4.56:8080/AVTransport/control", Renderer.usualControlUrl(location, bare).toString())
+        assertEquals(null, Renderer.usualControlUrl(location, "<device><serviceList></serviceList></device>"))
+    }
 }

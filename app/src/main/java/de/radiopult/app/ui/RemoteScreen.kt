@@ -317,7 +317,8 @@ private fun StandbyPane(modifier: Modifier, error: String?, onPowerOn: () -> Uni
 @Composable
 private fun PlayerCard(vm: RadioViewModel) {
     val s = vm.ui
-    val modeLabel = s.mode?.label.orEmpty()
+    val local = LocalPlayer.ui.takeIf { it.playsOn(vm.current?.host, s.modeKey) }?.track
+    val modeLabel = if (local != null) stringResource(R.string.local_music) else s.mode?.label.orEmpty()
     Surface(
         shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -386,7 +387,8 @@ private fun PlayerCard(vm: RadioViewModel) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // UKW: vor/zurück sucht den nächsten Sender
-                if (s.canSkip) {
+                val canSkip = local != null || s.canSkip
+                if (canSkip) {
                     FilledTonalIconButton(onClick = vm::previous, modifier = Modifier.size(56.dp)) {
                         Icon(
                             if (s.isFm) Icons.Filled.FastRewind else Icons.Filled.SkipPrevious,
@@ -406,7 +408,7 @@ private fun PlayerCard(vm: RadioViewModel) {
                         modifier = Modifier.size(36.dp),
                     )
                 }
-                if (s.canSkip) {
+                if (canSkip) {
                     FilledTonalIconButton(onClick = vm::next, modifier = Modifier.size(56.dp)) {
                         Icon(
                             if (s.isFm) Icons.Filled.FastForward else Icons.Filled.SkipNext,

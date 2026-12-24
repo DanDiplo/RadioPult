@@ -147,6 +147,7 @@
     <string name="error_rejected">Das Radio hat das nicht angenommen.</string>
     <string name="error_change_rejected">Das Radio hat die Änderung abgelehnt.</string>
     <string name="error_list_load">Liste konnte nicht geladen werden</string>
+    <string name="error_list_after_phone_music">Die Liste wurde beim Beenden der Handy-Musik geschlossen. Lade sie neu und wähle noch einmal.</string>
     <string name="error_cannot_open">„%1$s“ lässt sich nicht öffnen.</string>
     <string name="notice_playing">Spiele „%1$s“</string>
     <string name="error_search_unsupported">Die Suche wird nicht unterstützt.</string>

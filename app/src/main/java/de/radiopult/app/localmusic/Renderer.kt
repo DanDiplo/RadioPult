@@ -1,6 +1,7 @@
 package de.radiopult.app.localmusic
 
 import android.content.Context
+import de.radiopult.app.fsapi.DebugLog
 import de.radiopult.app.fsapi.Discovery
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -45,7 +46,8 @@ class Renderer private constructor(private val control: URL) {
             conn.setRequestProperty("Content-Type", "text/xml; charset=\"utf-8\"")
             conn.setRequestProperty("SOAPACTION", "\"$SERVICE#$action\"")
             conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-            if (conn.responseCode !in 200..299) throw IOException("$action: HTTP ${conn.responseCode}")
+            val code = conn.responseCode
+            if (code !in 200..299) throw IOException("$action: HTTP $code")
             conn.inputStream.bufferedReader().use { it.readText() }
         } finally {
             conn.disconnect()
@@ -68,7 +70,12 @@ class Renderer private constructor(private val control: URL) {
                 } finally {
                     conn.disconnect()
                 }
-                controlUrl(location, description)?.let { Renderer(it) }
+                controlUrl(location, description)?.let { return@withContext Renderer(it) }
+                // Only if the radio really answers there
+                val usual = usualControlUrl(location, description)?.let { Renderer(it) }
+                val state = runCatching { usual?.state() }.getOrNull()
+                DebugLog.d("renderer without service list, state at the usual address: $state")
+                usual.takeIf { state != null }
             }
         }
 
@@ -81,6 +88,14 @@ class Renderer private constructor(private val control: URL) {
             val base = Regex("<URLBase>(.*?)</URLBase>").find(description)?.groupValues?.get(1)?.trim()?.ifEmpty { null } ?: location
             return runCatching { URL(URL(base), path) }.getOrNull()
         }
+
+        /**
+         * Some radios (Majority Quadriga) announce AVTransport, but leave all services out of their description.
+         * This is where Frontier Silicon radios have it.
+         */
+        internal fun usualControlUrl(location: String, description: String): URL? =
+            if (description.contains("<serviceList>")) null
+            else runCatching { URL(URL(location), "/AVTransport/control") }.getOrNull()
 
         private fun xml(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 

@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import de.radiopult.app.Preset
 import de.radiopult.app.R
 import de.radiopult.app.RadioViewModel
+import de.radiopult.app.localmusic.LocalPlayer
 
 /** Favoriten der aktuellen Quelle bearbeiten: aktuellen Sender speichern, löschen, Reihenfolge ändern. */
 @Composable
@@ -94,7 +95,7 @@ fun FavoritesScreen(vm: RadioViewModel, onBack: () -> Unit) {
                 PresetSlot(
                     slot = slot,
                     shape = groupShape(index, s.presets.lastIndex),
-                    canStore = s.station.isNotEmpty(),
+                    canStore = s.station.isNotEmpty() && !LocalPlayer.ui.playsOn(vm.current?.host, s.modeKey),
                     canMoveUp = index > 0,
                     canMoveDown = index < s.presets.lastIndex,
                     onStore = { if (slot.empty) vm.storePreset(slot) else confirmStore = slot },
