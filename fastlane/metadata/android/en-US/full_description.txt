@@ -11,6 +11,7 @@
 <li>FM tuning with frequency display</li>
 <li>Presets: recall, save the current station or any station from the list, rename, change the stream address, delete, reorder</li>
 <li>See the favorites of another source while the music keeps playing</li>
+<li>Optionally keep the logos of Internet radio favorites once they have been played</li>
 <li>Station list for internet radio and DAB with search and DAB scan, CD track list, USB browsing, context menus and sign-in forms</li>
 <li>Preview recent Internet radio folders, check how many entries have loaded and load more while browsing. Repeated folders are detected. Share a diagnostic log from the device list even when the radio is unreachable.</li>
 <li>Multiroom groups and stereo pairs</li>

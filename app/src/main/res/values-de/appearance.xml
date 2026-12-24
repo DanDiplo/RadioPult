@@ -37,5 +37,5 @@
     <string name="album_art_hint">Künstler und Titel an MusicBrainz senden, auch bei aktiver Wiedergabesteuerung im Hintergrund und für Musik vom Handy ohne eingebettetes Cover. Cover Art Archive und Internet Archive erhalten Bildanfragen per Kennung. Die Dienste sehen deine IP-Adresse. Der Albumname bleibt auf dem Handy. Cover werden nur im Arbeitsspeicher zwischengespeichert. Beim Ausschalten wird der Cache geleert.</string>
     <string name="album_art_credit"><![CDATA[Metadaten von <a href="https://musicbrainz.org/">MusicBrainz</a>. Bilder über das <a href="https://coverartarchive.org/">Cover Art Archive</a>. Die Bildrechte liegen bei den jeweiligen Rechteinhabern.]]></string>
     <string name="external_art">Externe Bilder</string>
-    <string name="external_art_hint">Bilder von Webadressen des Radios erlauben. Bildanbieter sehen deine IP-Adresse. Gespeicherte Logos und Musik vom Handy funktionieren auch ohne diese Option.</string>
+    <string name="external_art_hint">Bilder von Webadressen des Radios erlauben. Bildanbieter sehen deine IP-Adresse. Logos von Internetradio-Favoriten werden beim Abspielen auf diesem Handy gespeichert und beim Ausschalten gelöscht. Selbst gewählte Logos und Musik vom Handy funktionieren auch ohne diese Option.</string>
 </resources>

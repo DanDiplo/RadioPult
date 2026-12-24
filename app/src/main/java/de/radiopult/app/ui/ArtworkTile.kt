@@ -36,13 +36,14 @@ import de.radiopult.app.ArtworkStore
 import de.radiopult.app.AutomaticLogos
 import de.radiopult.app.BroadcasterLogos
 import de.radiopult.app.DabService
+import de.radiopult.app.LearnedLogos
 import de.radiopult.app.RadioUi
 import de.radiopult.app.Song
 import de.radiopult.app.currentSong
 import de.radiopult.app.initials
+import de.radiopult.app.liveImage
 import de.radiopult.app.localmusic.LocalPlayer
 import de.radiopult.app.playingLogo
-import de.radiopult.app.radioImage
 import kotlinx.coroutines.delay
 
 @Composable
@@ -54,7 +55,7 @@ internal fun PlaybackArt(s: RadioUi, size: Dp, settings: Appearance, onImage: (B
         else -> s.currentSong()
     }
     val current = local?.track?.let { Artwork.Local(it.id) }
-        ?: radioImage(s.host, s.coverUrl, s.station, if (s.coverDetail == null) s.artist else "", s.coverDetail ?: s.text, settings.externalArt)
+        ?: s.liveImage(settings.externalArt)
     val logo = remember(s.host, s.modeKey, s.modes, s.power, s.currentPreset, s.presets, s.station) { s.playingLogo() }
     ArtworkTile(
         local?.track?.title ?: stationLabel(s, s.station), size, current, if (local == null) logo else null, song, s.dabService,
@@ -84,7 +85,7 @@ internal fun ArtworkTile(
     val opacity = remember(shownAs, fallback) { Animatable(0f) }
     val station = (image as? Artwork.Logo) ?: fallback
     val learned = if (station?.dab == true) BroadcasterLogos.learned else 0
-    LaunchedEffect(image, fallback, service, learned) {
+    LaunchedEffect(image, fallback, service, learned, if (station != null) LearnedLogos.revision else 0) {
         while (true) {
             val art = image?.let { ArtworkStore.load(context, it) }
             bitmap = art ?: fallback?.let { ArtworkStore.load(context, it) }
